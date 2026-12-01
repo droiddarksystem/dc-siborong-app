@@ -852,12 +852,8 @@
       <div class="flex gap-2 mb-3">
         <input type="text" id="sj-search" placeholder="Cari nomor LT..." class="flex-1 border border-gray-300 rounded-xl px-3 py-2 text-sm outline-none" oninput="loadSj()" />
       </div>
-      <div id="sj-list" class="space-y-2"></div>
-    </section>
-
-    <!-- LAPORAN -->
-    <section id="panel-laporan" class="hidden">
-      <div class="card">
+          <div id="panel-misroute" class="hidden">
+<div class="card">
         <h2 class="font-semibold text-gray-800 mb-1 text-sm">🔀 Misroute / Salah Sortir</h2>
         <p class="text-[10px] text-gray-500 mb-2">Contoh: seharusnya <b>BD-13</b> (Pandan) tapi label print <b>BD-47</b>. Catat & pantau yang belum di-update hub cabang.</p>
         <div class="mb-3 p-2 rounded-xl border border-orange-100 bg-orange-50/80">
@@ -936,8 +932,24 @@
           <button type="button" id="mr-filter-pending" onclick="setMrFilter('pending')" class="flex-1 py-1.5 rounded-lg text-[11px] font-semibold bg-gray-200 text-gray-700">Belum update</button>
           <button type="button" id="mr-filter-done" onclick="setMrFilter('done')" class="flex-1 py-1.5 rounded-lg text-[11px] font-semibold bg-gray-200 text-gray-700">Sudah</button>
         </div>
-        <div id="misroute-list" class="space-y-2 max-h-64 overflow-y-auto"></div>
+        <div class="flex flex-wrap gap-2 mb-2 items-center">
+          <label class="flex items-center gap-1 text-[11px] text-gray-700 font-semibold">
+            <input type="checkbox" id="mr-select-all" onchange="toggleSelectAllMisroute(this.checked)" /> Pilih semua
+          </label>
+          <button type="button" onclick="shareSelectedMisroute()" class="px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-emerald-600 text-white">Bagikan pilihan</button>
+          <button type="button" onclick="shareMisroutePending()" class="px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-orange-600 text-white">Bagikan belum update</button>
+          <span id="mr-selected-count" class="text-[10px] text-gray-500">0 dipilih</span>
+        </div>
+        <div id="misroute-list" class="space-y-2 max-h-[50vh] overflow-y-auto"></div>
       </div>
+
+    </div>
+
+<div id="sj-list" class="space-y-2"></div>
+    </section>
+
+    <!-- LAPORAN -->
+    <section id="panel-laporan" class="hidden">
       <div class="grid grid-cols-2 gap-3 mb-4">
         <div class="card text-center !mb-0">
           <p class="text-2xl font-bold text-orange-700" id="stat-total">0</p>
@@ -1047,6 +1059,7 @@
     <button type="button" id="tab-cek" onclick="showTab('cek')"><span class="ico">🔍</span><span>Cek</span></button>
     <button type="button" id="tab-stok" onclick="showTab('stok')"><span class="ico">📋</span><span>Stok</span></button>
     <button type="button" id="tab-sj" onclick="showTab('sj')"><span class="ico">🚚</span><span>SJ</span></button>
+    <button type="button" id="tab-misroute" onclick="showTab('misroute')"><span class="ico">🔀</span><span>Misroute</span></button>
     <button type="button" id="tab-laporan" onclick="showTab('laporan')"><span class="ico">📊</span><span>Laporan</span></button>
   </nav>
 
@@ -1479,7 +1492,7 @@
     }
 
     function showTab(name) {
-      ['history','scan','cek','stok','sj','laporan'].forEach(t => {
+      ['history','scan','cek','stok','sj','misroute','laporan'].forEach(t => {
         const panel = document.getElementById('panel-' + t);
         if (panel) panel.classList.toggle('hidden', t !== name);
         const btn = document.getElementById('tab-' + t);
@@ -1487,7 +1500,8 @@
       });
       if (name === 'stok') loadStok();
       if (name === 'sj') loadSj();
-      if (name === 'laporan') { loadLaporan(); loadMisroute(); loadRouteMasterList(); }
+      if (name === 'misroute') { loadMisroute(); loadRouteMasterList(); }
+      if (name === 'laporan') { loadLaporan(); }
       if (name !== 'scan') stopScan();
       try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch(e) {}
     }
@@ -1948,13 +1962,32 @@
       ).join('');
     }
     function openLightbox(src) {
-      document.getElementById('lightbox-img').src = src;
-      document.getElementById('lightbox').classList.add('show');
+      try {
+        if (!src) return;
+        // Jangan buka data-URL di tab baru (sering force-close di Android)
+        const box = document.getElementById('lightbox');
+        const img = document.getElementById('lightbox-img');
+        if (!box || !img) return;
+        img.removeAttribute('src');
+        img.src = src;
+        box.classList.add('show');
+        box.style.display = 'flex';
+      } catch (err) {
+        console.error('lightbox', err);
+        alert('Tidak bisa membuka foto di perangkat ini');
+      }
     }
     function closeLightbox(e) {
       if (e) e.stopPropagation();
-      document.getElementById('lightbox').classList.remove('show');
-      document.getElementById('lightbox-img').src = '';
+      try {
+        const box = document.getElementById('lightbox');
+        const img = document.getElementById('lightbox-img');
+        if (box) {
+          box.classList.remove('show');
+          box.style.display = 'none';
+        }
+        if (img) img.removeAttribute('src');
+      } catch (err) {}
     }
 
     // ===== HISTORY =====
@@ -3854,6 +3887,9 @@ async function importStackFile(e) {
         box.innerHTML = '<p class="text-center text-gray-400 text-xs py-4">Belum ada data misroute</p>';
         return;
       }
+      const selAll = document.getElementById('mr-select-all');
+      if (selAll) selAll.checked = false;
+      updateMrSelectedCount();
       box.innerHTML = list.map(function(m) {
         const isPend = m.status !== 'done';
         const action = isPend
@@ -3861,13 +3897,15 @@ async function importStackFile(e) {
           : '<button type="button" data-mr="pending" data-id="' + m.id + '" class="mr-act text-[11px] font-semibold text-amber-700">Kembalikan belum</button>';
         return '<div class="border rounded-xl p-2.5 ' + (isPend ? 'border-red-200 bg-red-50/50' : 'border-green-200 bg-green-50/40') + '">' +
           '<div class="flex justify-between gap-2 items-start">' +
-            '<div class="min-w-0">' +
+            '<label class="flex gap-2 min-w-0 flex-1 cursor-pointer">' +
+              '<input type="checkbox" class="mr-check mt-1 shrink-0" data-id="' + m.id + '" onchange="updateMrSelectedCount()" />' +
+              '<div class="min-w-0">' +
               '<p class="font-mono text-xs font-bold text-gray-800 break-all">' + escapeHtml(m.resi) + '</p>' +
               '<p class="text-[11px] text-gray-700 mt-0.5"><span class="text-green-700 font-semibold">' + escapeHtml(m.correct_code) + (m.correct_name ? (' ' + escapeHtml(m.correct_name)) : '') + '</span> ← label <span class="text-red-600 font-semibold">' + escapeHtml(m.label_code) + (m.label_name ? (' ' + escapeHtml(m.label_name)) : '') + '</span></p>' +
               (m.note ? ('<p class="text-[10px] text-gray-500">' + escapeHtml(m.note) + '</p>') : '') +
-              (m.foto ? ('<a href="' + m.foto + '" target="_blank" rel="noopener" class="inline-block mt-1"><img src="' + m.foto + '" alt="bukti" class="w-16 h-16 object-cover rounded-lg border border-orange-200" /></a>') : (m.status !== 'done' ? '<p class="text-[10px] text-amber-700 mt-0.5">Belum ada foto bukti</p>' : '')) +
+              (m.foto ? ('<img src="' + m.foto + '" alt="bukti" class="w-16 h-16 object-cover rounded-lg border border-orange-200 mt-1 cursor-pointer" onclick="openLightbox(this.src)" />') : (m.status !== 'done' ? '<p class="text-[10px] text-amber-700 mt-0.5">Belum ada foto bukti</p>' : '')) +
               '<p class="text-[10px] text-gray-400">' + (m.created_at ? formatDate(m.created_at) : '') + (m.shift ? (' · ' + m.shift) : '') + '</p>' +
-            '</div>' +
+            '</div></label>' +
             '<span class="text-[10px] font-bold whitespace-nowrap ' + (isPend ? 'text-red-600' : 'text-green-600') + '">' + (isPend ? 'Belum update' : 'Sudah') + '</span>' +
           '</div>' +
           '<div class="flex gap-2 mt-2">' + action +
@@ -3885,24 +3923,62 @@ async function importStackFile(e) {
       });
     }
 
-function shareMisroutePending() {
+
+    function updateMrSelectedCount() {
+      const n = document.querySelectorAll('.mr-check:checked').length;
+      const el = document.getElementById('mr-selected-count');
+      if (el) el.textContent = n + ' dipilih';
+      const selAll = document.getElementById('mr-select-all');
+      const all = document.querySelectorAll('.mr-check');
+      if (selAll && all.length) {
+        selAll.checked = n === all.length;
+        selAll.indeterminate = n > 0 && n < all.length;
+      }
+    }
+
+    function toggleSelectAllMisroute(on) {
+      document.querySelectorAll('.mr-check').forEach(function(c){ c.checked = !!on; });
+      updateMrSelectedCount();
+    }
+
+    function getSelectedMisrouteItems() {
+      const ids = Array.prototype.map.call(document.querySelectorAll('.mr-check:checked'), function(c){ return c.getAttribute('data-id'); });
       const data = getData();
-      const list = (data.misroute || []).filter(function(m){ return m.status !== 'done'; });
-      if (!list.length) { alert('Tidak ada misroute yang belum di-update'); return; }
+      return (data.misroute || []).filter(function(m){ return ids.indexOf(m.id) >= 0; });
+    }
+
+    function buildMisrouteShareText(list, title) {
       const owner = (typeof getShareOwnerLine === 'function') ? getShareOwnerLine() : '';
       const lines = [
-        '*Misroute — Belum Update Hub*',
+        '*' + (title || 'Data Misroute') + '*',
         owner,
         'Total: ' + list.length + ' resi',
         ''
       ];
       list.forEach(function(m, i) {
         lines.push((i+1) + '. ' + m.resi);
-        lines.push('   Benar: ' + m.correct_code + ' | Label: ' + m.label_code + (m.note ? (' | ' + m.note) : ''));
+        lines.push('   Benar: ' + m.correct_code + (m.correct_name ? (' ' + m.correct_name) : '') +
+          ' | Label: ' + m.label_code + (m.label_name ? (' ' + m.label_name) : ''));
+        if (m.note) lines.push('   Ket: ' + m.note);
+        lines.push('   Status: ' + (m.status === 'done' ? 'Sudah update' : 'Belum update'));
       });
       lines.push('', '_DC Siborong Borong_');
-      shareText(lines.join('\\n'), 'Misroute belum update');
+      return lines.join('\n');
     }
+
+    function shareSelectedMisroute() {
+      const list = getSelectedMisrouteItems();
+      if (!list.length) { alert('Centang dulu data yang ingin dibagikan'); return; }
+      shareText(buildMisrouteShareText(list, 'Misroute — Pilihan (' + list.length + ')'), 'Misroute pilihan');
+    }
+
+function shareMisroutePending() {
+      const data = getData();
+      const list = (data.misroute || []).filter(function(m){ return m.status !== 'done'; });
+      if (!list.length) { alert('Tidak ada misroute yang belum di-update'); return; }
+      shareText(buildMisrouteShareText(list, 'Misroute — Belum Update Hub'), 'Misroute belum update');
+    }
+
 
 
     function loadLaporan() {
