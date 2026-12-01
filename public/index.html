@@ -29,7 +29,7 @@
       --muted: #78716c;
       --line: #fed7aa;
       --radius: 16px;
-      --nav-h: 58px;
+      --nav-h: 64px;
       --shadow: 0 4px 20px rgba(234, 88, 12, 0.08);
     }
     *, *::before, *::after { box-sizing: border-box; }
@@ -216,15 +216,26 @@
       z-index: 40;
       max-width: 480px;
       margin: 0 auto;
-      display: grid;
-      grid-template-columns: repeat(6, 1fr);
-      gap: 2px;
+      display: flex;
+      flex-wrap: nowrap;
+      justify-content: space-between;
+      align-items: stretch;
+      gap: 0;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
       background: rgba(255,255,255,0.97);
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
       border-top: 1px solid var(--line);
-      padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+      padding: 4px 2px calc(4px + env(safe-area-inset-bottom));
       box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.06);
+    }
+    .bottom-nav::-webkit-scrollbar { display: none; }
+    .bottom-nav button {
+      flex: 1 1 0;
+      min-width: 48px;
+      max-width: 72px;
     }
     .bottom-nav button {
       display: flex;
@@ -432,9 +443,9 @@
     .cloud-dot.off { background:#f59e0b; }
 
     /* Chatbot */
-    #chatbot-fab{position:fixed;right:16px;bottom:calc(var(--nav-h) + 18px + env(safe-area-inset-bottom));z-index:50;width:56px;height:56px;border-radius:50%;border:none;background:linear-gradient(135deg,#c2410c,#f97316);color:#fff;font-size:24px;box-shadow:0 8px 24px rgba(234,88,12,.4);display:flex;align-items:center;justify-content:center}
+    #chatbot-fab{position:fixed;right:14px;bottom:calc(var(--nav-h) + 12px + env(safe-area-inset-bottom));z-index:45;width:52px;height:52px;border-radius:50%;border:none;background:linear-gradient(135deg,#c2410c,#f97316);color:#fff;font-size:22px;box-shadow:0 8px 24px rgba(234,88,12,.4);display:flex;align-items:center;justify-content:center}
     #chatbot-fab:active{transform:scale(.94)}
-    #chatbot-panel{display:none;position:fixed;right:12px;bottom:calc(var(--nav-h) + 80px + env(safe-area-inset-bottom));z-index:55;width:min(380px,calc(100vw - 24px));height:min(520px,calc(100vh - 160px));background:#fff;border-radius:18px;box-shadow:0 16px 48px rgba(15,23,42,.22);border:1px solid #e2e8f0;flex-direction:column;overflow:hidden}
+    #chatbot-panel{display:none;position:fixed;right:12px;bottom:calc(var(--nav-h) + 70px + env(safe-area-inset-bottom));z-index:55;width:min(380px,calc(100vw - 24px));height:min(520px,calc(100vh - 160px));background:#fff;border-radius:18px;box-shadow:0 16px 48px rgba(15,23,42,.22);border:1px solid #e2e8f0;flex-direction:column;overflow:hidden}
     #chatbot-panel.open{display:flex}
     #chatbot-header{background:linear-gradient(135deg,#9a3412,#ea580c);color:#fff;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px}
     #chatbot-header h3{margin:0;font-size:14px;font-weight:700}
@@ -852,7 +863,12 @@
       <div class="flex gap-2 mb-3">
         <input type="text" id="sj-search" placeholder="Cari nomor LT..." class="flex-1 border border-gray-300 rounded-xl px-3 py-2 text-sm outline-none" oninput="loadSj()" />
       </div>
-          <div id="panel-misroute" class="hidden">
+          <div id="sj-list" class="space-y-2"></div>
+    </section>
+
+    
+    <!-- MISROUTE -->
+    <section id="panel-misroute" class="hidden">
 <div class="card">
         <h2 class="font-semibold text-gray-800 mb-1 text-sm">🔀 Misroute / Salah Sortir</h2>
         <p class="text-[10px] text-gray-500 mb-2">Contoh: seharusnya <b>BD-13</b> (Pandan) tapi label print <b>BD-47</b>. Catat & pantau yang belum di-update hub cabang.</p>
@@ -943,12 +959,10 @@
         <div id="misroute-list" class="space-y-2 max-h-[50vh] overflow-y-auto"></div>
       </div>
 
-    </div>
-
-<div id="sj-list" class="space-y-2"></div>
     </section>
 
-    <!-- LAPORAN -->
+
+<!-- LAPORAN -->
     <section id="panel-laporan" class="hidden">
       <div class="grid grid-cols-2 gap-3 mb-4">
         <div class="card text-center !mb-0">
