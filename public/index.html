@@ -4053,20 +4053,64 @@ async function importStackFile(e) {
     function buildMisrouteShareText(list, title) {
       const owner = (typeof getShareOwnerLine === 'function') ? getShareOwnerLine() : '';
       const lines = [
-        '*' + (title || 'Data Misroute') + '*',
+        '*' + (title || 'Misroute') + '*',
         owner,
         'Total: ' + list.length + ' resi',
         ''
       ];
       list.forEach(function(m, i) {
-        lines.push((i+1) + '. ' + m.resi);
-        lines.push('   Benar: ' + m.correct_code + (m.correct_name ? (' ' + m.correct_name) : '') +
-          ' | Label: ' + m.label_code + (m.label_name ? (' ' + m.label_name) : ''));
+        const dest = (m.correct_code || '-') + (m.correct_name ? (' ' + m.correct_name) : '');
+        const awb = (m.label_code || '-') + (m.label_name ? (' ' + m.label_name) : '');
+        lines.push((i + 1) + '. ' + (m.resi || '-'));
+        lines.push('   Destination: ' + dest + ' | Label AWB: ' + awb);
         if (m.note) lines.push('   Ket: ' + m.note);
         lines.push('   Status: ' + (m.status === 'done' ? 'Sudah update' : 'Belum update'));
+        if (m.foto) lines.push('   Foto bukti: tersedia di app (tab Misroute)');
+        else lines.push('   Foto bukti: belum ada');
       });
       lines.push('', '_DC Siborong Borong_');
       return lines.join('\n');
+    }
+
+    function dataUrlToFile(dataUrl, filename) {
+      try {
+        const parts = String(dataUrl).split(',');
+        const mime = (parts[0].match(/:(.*?);/) || [])[1] || 'image/jpeg';
+        const bin = atob(parts[1] || '');
+        const arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        return new File([arr], filename || 'bukti.jpg', { type: mime });
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function shareMisrouteList(list, title) {
+      if (!list || !list.length) {
+        alert('Tidak ada data untuk dibagikan');
+        return;
+      }
+      const text = buildMisrouteShareText(list, title);
+      const files = [];
+      list.forEach(function(m, idx) {
+        if (!m.foto) return;
+        const f = dataUrlToFile(m.foto, 'misroute-' + (idx + 1) + '.jpg');
+        if (f) files.push(f);
+      });
+      if (navigator.share) {
+        try {
+          if (files.length && navigator.canShare && navigator.canShare({ files: files })) {
+            await navigator.share({ title: title || 'Misroute', text: text, files: files });
+            return;
+          }
+          await navigator.share({ title: title || 'Misroute', text: text });
+          return;
+        } catch (e) {
+          if (e && e.name === 'AbortError') return;
+        }
+      }
+      if (typeof openShareSheet === 'function') openShareSheet(text, title || 'Misroute');
+      else if (typeof shareText === 'function') shareText(text, title || 'Misroute');
     }
 
     function shareSelectedMisroute() {
