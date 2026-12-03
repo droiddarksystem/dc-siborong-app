@@ -446,43 +446,81 @@
     
     .mr-card {
       border-radius: 14px;
-      padding: 10px;
-      margin-bottom: 8px;
+      padding: 12px;
+      margin-bottom: 10px;
       overflow: hidden;
-      max-width: 100%;
+      width: 100%;
+      box-sizing: border-box;
     }
     .mr-card-pending { border: 1px solid #fecaca; background: #fef2f2; }
     .mr-card-done { border: 1px solid #bbf7d0; background: #f0fdf4; }
-    .mr-card-top { display: flex; gap: 8px; align-items: flex-start; width: 100%; }
-    .mr-card-check { flex-shrink: 0; padding-top: 2px; }
-    .mr-card-check input { width: 18px; height: 18px; }
-    .mr-card-body { flex: 1; min-width: 0; max-width: 100%; overflow: hidden; }
-    .mr-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-    .mr-resi {
-      font-family: ui-monospace, monospace;
-      font-size: 12px;
-      font-weight: 700;
-      color: #1c1917;
-      word-break: break-word;
-      overflow-wrap: anywhere;
-      line-height: 1.35;
-      margin: 0;
-      flex: 1;
+    .mr-card-top {
+      display: flex;
+      flex-direction: row;
+      gap: 10px;
+      align-items: flex-start;
+      width: 100%;
+    }
+    .mr-card-top > .mr-check {
+      flex: 0 0 18px;
+      width: 18px;
+      height: 18px;
+      margin-top: 2px;
+    }
+    .mr-card-body {
+      flex: 1 1 auto;
+      width: 0;
       min-width: 0;
     }
+    .mr-card-head {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      width: 100%;
+    }
+    .mr-title {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 700;
+      color: #1c1917;
+      line-height: 1.3;
+      white-space: normal;
+      word-break: break-word;
+    }
     .mr-badge {
-      flex-shrink: 0;
+      flex: 0 0 auto;
       font-size: 10px;
       font-weight: 700;
-      padding: 2px 8px;
+      padding: 3px 8px;
       border-radius: 999px;
       white-space: nowrap;
     }
     .mr-badge.bad { background: #fee2e2; color: #b91c1c; }
     .mr-badge.ok { background: #dcfce7; color: #15803d; }
+    .mr-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 6px;
+    }
+    .mr-chip {
+      display: inline-block;
+      font-family: ui-monospace, monospace;
+      font-size: 10px;
+      font-weight: 600;
+      padding: 3px 6px;
+      border-radius: 6px;
+      background: #fff;
+      border: 1px solid #fdba74;
+      color: #9a3412;
+      max-width: 100%;
+      word-break: break-all;
+    }
     .mr-codes {
       font-size: 11px;
-      margin: 4px 0 0;
+      margin: 6px 0 0;
       line-height: 1.4;
       word-break: break-word;
     }
@@ -505,18 +543,22 @@
       display: flex;
       gap: 8px;
       margin-top: 10px;
+      width: 100%;
     }
     #misroute-list {
       max-height: none;
       overflow: visible;
       width: 100%;
+      box-sizing: border-box;
     }
-    #panel-misroute .card {
+    #panel-misroute, #panel-misroute .card {
       overflow: hidden;
       max-width: 100%;
+      box-sizing: border-box;
     }
     #panel-misroute input, #panel-misroute textarea, #panel-misroute select {
       max-width: 100%;
+      box-sizing: border-box;
     }
 
     /* Chatbot */
@@ -1033,8 +1075,19 @@
             <button type="button" id="mr-foto-clear" onclick="clearMrFoto()" class="hidden text-[10px] text-red-600 mt-1">Hapus foto</button>
           </div>
           <div class="flex gap-2">
-            <button type="submit" class="flex-1 bg-orange-600 text-white py-2 rounded-xl text-xs font-semibold">Simpan Misroute</button>
-            <button type="button" onclick="shareMisroutePending()" class="px-3 bg-emerald-600 text-white py-2 rounded-xl text-xs font-semibold">Bagikan belum update</button>
+            <button type="button" onclick="addMrToQueue()" class="flex-1 bg-violet-600 text-white py-2 rounded-xl text-xs font-semibold">+ Antrikan (beda rute OK)</button>
+            <button type="submit" class="flex-1 bg-orange-600 text-white py-2 rounded-xl text-xs font-semibold">Simpan sekarang</button>
+          </div>
+          <div class="mt-2 p-2 rounded-xl border border-violet-200 bg-violet-50">
+            <div class="flex items-center justify-between mb-1">
+              <p class="text-[10px] font-semibold text-violet-900">Antrian multi-rute: <span id="mr-queue-count">0</span></p>
+              <div class="flex gap-2">
+                <button type="button" onclick="clearMrQueue()" class="text-[10px] text-red-600 font-semibold">Kosongkan</button>
+                <button type="button" onclick="saveMrQueue()" class="text-[10px] text-violet-800 font-bold">Simpan semua</button>
+              </div>
+            </div>
+            <div id="mr-queue-list" class="space-y-1 max-h-36 overflow-y-auto text-[10px]"></div>
+            <p class="text-[10px] text-violet-700 mt-1">Isi form → Antrikan (ulangi utk rute lain) → Simpan semua → centang → Bagikan pilihan (sekali kirim).</p>
           </div>
         </form>
         <div class="flex gap-2 mb-2">
@@ -1048,6 +1101,7 @@
           </label>
           <button type="button" onclick="shareSelectedMisroute()" class="px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-emerald-600 text-white">Bagikan pilihan</button>
           <button type="button" onclick="shareMisroutePending()" class="px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-orange-600 text-white">Bagikan belum update</button>
+          <button type="button" onclick="selectAllVisibleMisrouteAndShare()" class="px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-violet-600 text-white">Pilih tampilan & bagikan</button>
           <span id="mr-selected-count" class="text-[10px] text-gray-500">0 dipilih</span>
         </div>
         <div id="misroute-list" class="space-y-2 max-h-[50vh] overflow-y-auto"></div>
@@ -1608,7 +1662,7 @@
       });
       if (name === 'stok') loadStok();
       if (name === 'sj') loadSj();
-      if (name === 'misroute') { loadMisroute(); loadRouteMasterList(); renderMrBatch(); }
+      if (name === 'misroute') { loadMisroute(); loadRouteMasterList(); renderMrBatch(); renderMrQueue(); }
       else { try { stopMrCameraScan(); } catch (e) {} }
       if (name === 'laporan') { loadLaporan(); }
       if (name !== 'scan') stopScan();
@@ -4053,6 +4107,118 @@ async function importStackFile(e) {
     }
 
 
+    
+    let mrQueue = [];
+
+    function renderMrQueue() {
+      const box = document.getElementById('mr-queue-list');
+      const cnt = document.getElementById('mr-queue-count');
+      if (cnt) cnt.textContent = String(mrQueue.length);
+      if (!box) return;
+      if (!mrQueue.length) {
+        box.innerHTML = '<p class="text-violet-400">Belum ada antrian</p>';
+        return;
+      }
+      box.innerHTML = mrQueue.map(function(item, idx) {
+        const resis = item.resi_list || [item.resi];
+        return '<div class="flex justify-between gap-2 items-start bg-white border border-violet-100 rounded-lg px-2 py-1.5">' +
+          '<div class="min-w-0">' +
+            '<p class="font-mono font-semibold text-gray-800 break-words">' + resis.map(function(r){ return escapeHtml(r); }).join(' · ') + '</p>' +
+            '<p class="text-green-700 font-semibold">' + escapeHtml(item.correct_code) + (item.correct_name ? (' · ' + escapeHtml(item.correct_name)) : '') +
+            ' <span class="text-gray-400">→</span> <span class="text-red-600">' + escapeHtml(item.label_code) + (item.label_name ? (' · ' + escapeHtml(item.label_name)) : '') + '</span></p>' +
+            (item.note ? ('<p class="text-gray-500">' + escapeHtml(item.note) + '</p>') : '') +
+          '</div>' +
+          '<button type="button" class="text-red-600 font-bold shrink-0" onclick="removeMrQueueAt(' + idx + ')">×</button>' +
+          '</div>';
+      }).join('');
+    }
+
+    function removeMrQueueAt(idx) {
+      mrQueue.splice(idx, 1);
+      renderMrQueue();
+    }
+
+    function clearMrQueue() {
+      mrQueue = [];
+      renderMrQueue();
+    }
+
+    function addMrToQueue() {
+      const inputResi = cleanResi((document.getElementById('mr-resi') || {}).value || '');
+      if (inputResi && inputResi.length >= 5 && mrBatchResi.indexOf(inputResi) < 0) {
+        mrBatchResi.push(inputResi);
+      }
+      if (!mrBatchResi.length) { alert('Tambah minimal 1 resi dulu'); return; }
+      const correct_code = (document.getElementById('mr-correct').value || '').trim().toUpperCase();
+      const label_code = (document.getElementById('mr-label').value || '').trim().toUpperCase();
+      const note = (document.getElementById('mr-note').value || '').trim();
+      if (!correct_code || !label_code) { alert('Isi kode benar dan kode label'); return; }
+      const rc = findRouteByCode(correct_code);
+      const rl = findRouteByCode(label_code);
+      const correct_norm = rc ? ('BD-' + rc.code) : correct_code;
+      const label_norm = rl ? ('BD-' + rl.code) : label_code;
+      if (rc && rl && String(rc.code) === String(rl.code)) {
+        alert('Kode benar dan kode label sama');
+        return;
+      }
+      mrQueue.push({
+        resi: mrBatchResi[0],
+        resi_list: mrBatchResi.slice(),
+        correct_code: correct_norm,
+        label_code: label_norm,
+        correct_name: rc ? rc.name : '',
+        label_name: rl ? rl.name : '',
+        note: note || (rc ? rc.name : ''),
+        foto: mrFotoData || null
+      });
+      renderMrQueue();
+      // reset hanya resi/batch & foto; kode bisa diganti utk rute berikutnya
+      clearMrBatch();
+      clearMrFoto();
+      const ri = document.getElementById('mr-resi');
+      if (ri) ri.value = '';
+      const hint = document.getElementById('mr-scan-hint');
+      if (hint) hint.textContent = 'Antrian: ' + mrQueue.length + ' grup. Ganti kode bila rute beda, lalu antrikan lagi.';
+    }
+
+    function saveMrQueue() {
+      if (!mrQueue.length) { alert('Antrian kosong. Tekan + Antrikan dulu.'); return; }
+      const data = getData();
+      if (!data.misroute) data.misroute = [];
+      const now = new Date().toISOString();
+      const shift = getCurrentShift();
+      const groupId = 'g' + Date.now().toString(36);
+      mrQueue.forEach(function(item) {
+        data.misroute.push({
+          id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+          resi: item.resi,
+          resi_list: item.resi_list || [item.resi],
+          correct_code: item.correct_code,
+          label_code: item.label_code,
+          correct_name: item.correct_name || '',
+          label_name: item.label_name || '',
+          note: item.note || '',
+          foto: item.foto || null,
+          status: 'pending',
+          shift: shift,
+          share_group: groupId,
+          created_at: now,
+          updated_at: now
+        });
+      });
+      saveData(data);
+      const n = mrQueue.length;
+      clearMrQueue();
+      document.getElementById('form-misroute').reset();
+      document.getElementById('mr-edit-id').value = '';
+      clearMrBatch();
+      clearMrFoto();
+      loadMisroute();
+      if (getToken()) pushCloudData();
+      alert(n + ' data misroute disimpan. Centang lalu Bagikan pilihan untuk kirim sekaligus.');
+    }
+
+
     function submitMisroute(e) {
       e.preventDefault();
       // batch: pakai daftar; jika kosong coba input tunggal
@@ -4171,31 +4337,30 @@ async function importStackFile(e) {
       updateMrSelectedCount();
       box.innerHTML = list.map(function(m) {
         const isPend = m.status !== 'done';
+        const resis = (m.resi_list && m.resi_list.length) ? m.resi_list : (m.resi ? [m.resi] : []);
         const actionBtn = isPend
           ? '<button type="button" data-mr="done" data-id="' + m.id + '" class="mr-act flex-1 py-1.5 rounded-lg text-[11px] font-semibold bg-green-600 text-white">Sudah update</button>'
           : '<button type="button" data-mr="pending" data-id="' + m.id + '" class="mr-act flex-1 py-1.5 rounded-lg text-[11px] font-semibold bg-amber-500 text-white">Belum update</button>';
         const delBtn = '<button type="button" data-mr="del" data-id="' + m.id + '" class="mr-act px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-red-50 text-red-600 border border-red-200">Hapus</button>';
         const foto = m.foto
-          ? '<img src="' + m.foto + '" alt="bukti" class="mr-foto-thumb" onclick="openLightbox(this.src)" />'
+          ? '<img src="' + m.foto + '" alt="bukti" class="mr-foto-thumb" onclick="event.stopPropagation();openLightbox(this.src)" />'
           : (isPend ? '<p class="text-[10px] text-amber-700 mt-1">Belum ada foto bukti</p>' : '');
+        const resiChips = resis.map(function(r) {
+          return '<span class="mr-chip">' + escapeHtml(r) + '</span>';
+        }).join('');
+        const title = resis.length > 1
+          ? (resis.length + ' resi misroute')
+          : (resis[0] || m.resi || '-');
         return (
           '<div class="mr-card ' + (isPend ? 'mr-card-pending' : 'mr-card-done') + '">' +
             '<div class="mr-card-top">' +
-              '<label class="mr-card-check">' +
-                '<input type="checkbox" class="mr-check" data-id="' + m.id + '" onchange="updateMrSelectedCount()" />' +
-              '</label>' +
+              '<input type="checkbox" class="mr-check" data-id="' + m.id + '" onchange="updateMrSelectedCount()" />' +
               '<div class="mr-card-body">' +
                 '<div class="mr-card-head">' +
-                  (function(){
-                  const list = (m.resi_list && m.resi_list.length) ? m.resi_list : (m.resi ? [m.resi] : []);
-                  if (list.length <= 1) {
-                    return '<p class="mr-resi">' + escapeHtml(list[0] || m.resi || '') + '</p>';
-                  }
-                  return '<p class="mr-resi">' + escapeHtml(list[0]) + ' <span class="text-orange-600 font-semibold">+' + (list.length - 1) + ' resi</span></p>' +
-                    '<p class="text-[10px] font-mono text-gray-600 mt-0.5 break-words">' + list.map(function(x){ return escapeHtml(x); }).join(' · ') + '</p>';
-                })() +
+                  '<p class="mr-title">' + escapeHtml(title) + '</p>' +
                   '<span class="mr-badge ' + (isPend ? 'bad' : 'ok') + '">' + (isPend ? 'Belum' : 'Sudah') + '</span>' +
                 '</div>' +
+                '<div class="mr-chips">' + resiChips + '</div>' +
                 '<p class="mr-codes">' +
                   '<span class="ok-code">' + escapeHtml(m.correct_code || '') + (m.correct_name ? (' · ' + escapeHtml(m.correct_name)) : '') + '</span>' +
                   '<span class="mr-arrow"> → </span>' +
@@ -4312,6 +4477,15 @@ async function importStackFile(e) {
       }
       if (typeof openShareSheet === 'function') openShareSheet(text, title || 'Misroute');
       else if (typeof shareText === 'function') shareText(text, title || 'Misroute');
+    }
+
+    
+    function selectAllVisibleMisrouteAndShare() {
+      const checks = document.querySelectorAll('.mr-check');
+      if (!checks.length) { alert('Tidak ada data di daftar'); return; }
+      checks.forEach(function(c){ c.checked = true; });
+      updateMrSelectedCount();
+      shareSelectedMisroute();
     }
 
     function shareSelectedMisroute() {
