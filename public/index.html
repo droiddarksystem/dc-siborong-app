@@ -975,8 +975,25 @@
         <form id="form-misroute" class="space-y-2 mb-3" onsubmit="return submitMisroute(event)">
           <input type="hidden" id="mr-edit-id" />
           <div>
-            <label class="block text-[10px] text-gray-500 mb-0.5">No. Resi</label>
-            <input type="text" id="mr-resi" required placeholder="SPX..." class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm font-mono outline-none" />
+            <label class="block text-[10px] text-gray-500 mb-0.5">No. Resi SPX <span class="text-gray-400">(batch: banyak resi, 1 data misroute)</span></label>
+            <div class="flex gap-2">
+              <input type="text" id="mr-resi" placeholder="Ketik resi lalu +" class="flex-1 border border-gray-300 rounded-xl px-3 py-2 text-sm font-mono outline-none" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();addMrResiToBatch();}" />
+              <button type="button" onclick="addMrResiToBatch()" class="px-3 rounded-xl text-xs font-semibold bg-orange-600 text-white">+</button>
+              <button type="button" onclick="startMrCameraScan()" class="px-3 rounded-xl text-xs font-semibold bg-orange-500 text-white" title="Scan kamera">📷</button>
+              <button type="button" onclick="focusMrPda()" class="px-3 rounded-xl text-xs font-semibold bg-violet-600 text-white" title="Tembak PDA">🔫</button>
+            </div>
+            <input type="text" id="mr-pda-input" inputmode="none" autocomplete="off" autocapitalize="characters"
+              placeholder="Tembak PDA — otomatis masuk daftar batch"
+              class="mt-2 w-full border border-violet-300 rounded-xl px-3 py-2 text-sm font-mono outline-none bg-violet-50"
+              oninput="mrPdaInputAuto(event)" onkeydown="mrPdaInputKey(event)" />
+            <div id="mr-reader" class="hidden w-full mt-2 rounded-xl overflow-hidden border border-orange-200"></div>
+            <button type="button" id="mr-stop-scan" onclick="stopMrCameraScan()" class="hidden mt-2 w-full py-2 rounded-xl text-xs font-semibold bg-red-500 text-white">Stop kamera</button>
+            <div class="flex items-center justify-between mt-2 mb-1">
+              <p class="text-[10px] font-semibold text-orange-800">Daftar batch: <span id="mr-batch-count">0</span> resi</p>
+              <button type="button" onclick="clearMrBatch()" class="text-[10px] text-red-600 font-semibold">Kosongkan</button>
+            </div>
+            <div id="mr-batch-list" class="flex flex-wrap gap-1.5 min-h-[28px]"></div>
+            <p id="mr-scan-hint" class="text-[10px] text-gray-500 mt-1">Scan/tembak/ketik + → banyak resi, satu Destination & Label AWB</p>
           </div>
           <div class="grid grid-cols-2 gap-2">
             <div class="relative">
@@ -1591,7 +1608,8 @@
       });
       if (name === 'stok') loadStok();
       if (name === 'sj') loadSj();
-      if (name === 'misroute') { loadMisroute(); loadRouteMasterList(); }
+      if (name === 'misroute') { loadMisroute(); loadRouteMasterList(); renderMrBatch(); }
+      else { try { stopMrCameraScan(); } catch (e) {} }
       if (name === 'laporan') { loadLaporan(); }
       if (name !== 'scan') stopScan();
       try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch(e) {}
@@ -3875,13 +3893,177 @@ async function importStackFile(e) {
     }
 
 
+    
+    let mrHtml5Qr = null;
+    let mrPdaTimer = null;
+
+    function focusMrPda() {
+      const el = document.getElementById('mr-pda-input');
+      if (el) {
+        el.value = '';
+        el.focus();
+        try { el.select(); } catch (e) {}
+      }
+      const hint = document.getElementById('mr-scan-hint');
+      if (hint) hint.textContent = 'Siap tembak PDA — arahkan scanner ke barcode';
+    }
+
+    let mrBatchResi = [];
+
+    function renderMrBatch() {
+      const box = document.getElementById('mr-batch-list');
+      const cnt = document.getElementById('mr-batch-count');
+      if (cnt) cnt.textContent = String(mrBatchResi.length);
+      if (!box) return;
+      if (!mrBatchResi.length) {
+        box.innerHTML = '<span class="text-[10px] text-gray-400">Belum ada resi di batch</span>';
+        return;
+      }
+      box.innerHTML = mrBatchResi.map(function(r, idx) {
+        return '<span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-orange-100 text-orange-900 text-[10px] font-mono font-semibold border border-orange-200">' +
+          escapeHtml(r) +
+          '<button type="button" class="text-red-600 font-bold" data-idx="' + idx + '" onclick="removeMrBatchAt(' + idx + ')">×</button></span>';
+      }).join('');
+    }
+
+    function removeMrBatchAt(idx) {
+      mrBatchResi.splice(idx, 1);
+      renderMrBatch();
+    }
+
+    function clearMrBatch() {
+      mrBatchResi = [];
+      renderMrBatch();
+      const hint = document.getElementById('mr-scan-hint');
+      if (hint) hint.textContent = 'Batch dikosongkan';
+    }
+
+    function addMrResiToBatch(raw) {
+      const input = document.getElementById('mr-resi');
+      const r = cleanResi(raw != null ? raw : (input ? input.value : ''));
+      if (!r || r.length < 5) {
+        if (raw == null) alert('Isi / scan resi dulu');
+        return false;
+      }
+      if (mrBatchResi.indexOf(r) >= 0) {
+        if (typeof notifyScanFeedback === 'function') notifyScanFeedback(false, 'Duplikat: ' + r);
+        if (input) input.value = '';
+        return false;
+      }
+      mrBatchResi.push(r);
+      renderMrBatch();
+      if (input) input.value = '';
+      const hint = document.getElementById('mr-scan-hint');
+      if (hint) hint.textContent = 'Batch: ' + mrBatchResi.length + ' resi · terakhir ' + r;
+      try { if (navigator.vibrate) navigator.vibrate([40, 30, 40]); } catch (e) {}
+      if (typeof notifyScanFeedback === 'function') notifyScanFeedback(true, 'Batch +' + r);
+      return true;
+    }
+
+    function applyMrResiScan(raw) {
+      const r = cleanResi(raw);
+      if (!r || r.length < 5) return false;
+      const pda = document.getElementById('mr-pda-input');
+      if (pda) pda.value = '';
+      return addMrResiToBatch(r);
+    }
+
+    function mrPdaInputAuto(e) {
+      const el = e.target || document.getElementById('mr-pda-input');
+      if (!el) return;
+      if (mrPdaTimer) clearTimeout(mrPdaTimer);
+      mrPdaTimer = setTimeout(function() {
+        const cur = (el.value || '').trim();
+        if (cur.length >= 5) {
+          applyMrResiScan(cur);
+          el.value = '';
+          setTimeout(function(){ try { el.focus(); } catch (e) {} }, 50);
+        }
+      }, 80);
+    }
+
+    function mrPdaInputKey(e) {
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault();
+        if (mrPdaTimer) clearTimeout(mrPdaTimer);
+        const el = document.getElementById('mr-pda-input');
+        applyMrResiScan(el ? el.value : '');
+        if (el) el.value = '';
+      }
+    }
+
+    async function startMrCameraScan() {
+      const reader = document.getElementById('mr-reader');
+      const stopBtn = document.getElementById('mr-stop-scan');
+      const hint = document.getElementById('mr-scan-hint');
+      if (!reader) return;
+      // stop main scan if running
+      try { if (typeof stopScan === 'function') stopScan(); } catch (e) {}
+      try {
+        if (mrHtml5Qr) {
+          await mrHtml5Qr.stop();
+          mrHtml5Qr.clear();
+          mrHtml5Qr = null;
+        }
+      } catch (e) {}
+      reader.classList.remove('hidden');
+      reader.innerHTML = '';
+      if (stopBtn) stopBtn.classList.remove('hidden');
+      if (hint) hint.textContent = 'Mengaktifkan kamera...';
+      if (typeof Html5Qrcode === 'undefined') {
+        alert('Library scan belum termuat. Refresh halaman.');
+        return;
+      }
+      mrHtml5Qr = new Html5Qrcode('mr-reader');
+      try {
+        await mrHtml5Qr.start(
+          { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 250, height: 140 }, aspectRatio: 1.777 },
+          function(decodedText) {
+            if (applyMrResiScan(decodedText)) {
+              stopMrCameraScan();
+            }
+          },
+          function() {}
+        );
+        if (hint) hint.textContent = 'Arahkan kamera ke barcode resi';
+      } catch (err) {
+        console.error(err);
+        if (hint) hint.textContent = 'Kamera gagal: izinkan akses kamera';
+        alert('Tidak bisa buka kamera: ' + (err.message || err));
+        stopMrCameraScan();
+      }
+    }
+
+    async function stopMrCameraScan() {
+      const reader = document.getElementById('mr-reader');
+      const stopBtn = document.getElementById('mr-stop-scan');
+      try {
+        if (mrHtml5Qr) {
+          await mrHtml5Qr.stop();
+          mrHtml5Qr.clear();
+        }
+      } catch (e) {}
+      mrHtml5Qr = null;
+      if (reader) {
+        reader.classList.add('hidden');
+        reader.innerHTML = '';
+      }
+      if (stopBtn) stopBtn.classList.add('hidden');
+    }
+
+
     function submitMisroute(e) {
       e.preventDefault();
-      const resi = cleanResi(document.getElementById('mr-resi').value);
+      // batch: pakai daftar; jika kosong coba input tunggal
+      const inputResi = cleanResi((document.getElementById('mr-resi') || {}).value || '');
+      if (inputResi && inputResi.length >= 5 && mrBatchResi.indexOf(inputResi) < 0) {
+        mrBatchResi.push(inputResi);
+      }
+      if (!mrBatchResi.length) { alert('Tambah minimal 1 resi (ketik +, scan, atau tembak)'); return false; }
       const correct_code = (document.getElementById('mr-correct').value || '').trim().toUpperCase();
       const label_code = (document.getElementById('mr-label').value || '').trim().toUpperCase();
       const note = (document.getElementById('mr-note').value || '').trim();
-      if (!resi || resi.length < 5) { alert('Resi tidak valid'); return false; }
       if (!correct_code || !label_code) { alert('Isi kode benar dan kode label'); return false; }
       const rc = findRouteByCode(correct_code);
       const rl = findRouteByCode(label_code);
@@ -3894,11 +4076,15 @@ async function importStackFile(e) {
       const data = getData();
       if (!data.misroute) data.misroute = [];
       const editId = document.getElementById('mr-edit-id').value;
+      const resi_list = mrBatchResi.slice();
+      const resi = resi_list[0];
       if (editId) {
         const idx = data.misroute.findIndex(function(m){ return m.id === editId; });
         if (idx >= 0) {
           data.misroute[idx] = Object.assign({}, data.misroute[idx], {
-            resi: resi, correct_code: correct_norm, label_code: label_norm, note: note,
+            resi: resi,
+            resi_list: resi_list,
+            correct_code: correct_norm, label_code: label_norm, note: note,
             correct_name: rc ? rc.name : '', label_name: rl ? rl.name : '',
             foto: mrFotoData || data.misroute[idx].foto || null,
             updated_at: new Date().toISOString()
@@ -3908,13 +4094,14 @@ async function importStackFile(e) {
         data.misroute.push({
           id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
           resi: resi,
+          resi_list: resi_list,
           correct_code: correct_norm,
           label_code: label_norm,
           correct_name: rc ? rc.name : '',
           label_name: rl ? rl.name : '',
           note: note || (rc ? rc.name : ''),
           foto: mrFotoData || null,
-          status: 'pending', // pending = belum update hub
+          status: 'pending',
           shift: getCurrentShift(),
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString()
@@ -3924,6 +4111,7 @@ async function importStackFile(e) {
       document.getElementById('form-misroute').reset();
       document.getElementById('mr-edit-id').value = '';
       clearMrFoto();
+      clearMrBatch();
       loadMisroute();
       if (getToken()) pushCloudData();
       return false;
@@ -3998,7 +4186,14 @@ async function importStackFile(e) {
               '</label>' +
               '<div class="mr-card-body">' +
                 '<div class="mr-card-head">' +
-                  '<p class="mr-resi">' + escapeHtml(m.resi || '') + '</p>' +
+                  (function(){
+                  const list = (m.resi_list && m.resi_list.length) ? m.resi_list : (m.resi ? [m.resi] : []);
+                  if (list.length <= 1) {
+                    return '<p class="mr-resi">' + escapeHtml(list[0] || m.resi || '') + '</p>';
+                  }
+                  return '<p class="mr-resi">' + escapeHtml(list[0]) + ' <span class="text-orange-600 font-semibold">+' + (list.length - 1) + ' resi</span></p>' +
+                    '<p class="text-[10px] font-mono text-gray-600 mt-0.5 break-words">' + list.map(function(x){ return escapeHtml(x); }).join(' · ') + '</p>';
+                })() +
                   '<span class="mr-badge ' + (isPend ? 'bad' : 'ok') + '">' + (isPend ? 'Belum' : 'Sudah') + '</span>' +
                 '</div>' +
                 '<p class="mr-codes">' +
@@ -4061,7 +4256,13 @@ async function importStackFile(e) {
       list.forEach(function(m, i) {
         const dest = (m.correct_code || '-') + (m.correct_name ? (' ' + m.correct_name) : '');
         const awb = (m.label_code || '-') + (m.label_name ? (' ' + m.label_name) : '');
-        lines.push((i + 1) + '. ' + (m.resi || '-'));
+        const resis = (m.resi_list && m.resi_list.length) ? m.resi_list : (m.resi ? [m.resi] : ['-']);
+        if (resis.length === 1) {
+          lines.push((i + 1) + '. ' + resis[0]);
+        } else {
+          lines.push((i + 1) + '. Batch ' + resis.length + ' resi:');
+          resis.forEach(function(r){ lines.push('   - ' + r); });
+        }
         lines.push('   Destination: ' + dest + ' | Label AWB: ' + awb);
         if (m.note) lines.push('   Ket: ' + m.note);
         lines.push('   Status: ' + (m.status === 'done' ? 'Sudah update' : 'Belum update'));
