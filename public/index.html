@@ -1289,10 +1289,14 @@
           if (!d.stok) d.stok = [];
           if (!d.misroute) d.misroute = [];
           if (!d.routes) d.routes = getMasterRoutes();
+          if (!d.deleted) d.deleted = { history: [], stok: [], sj: [], misroute: [] };
+          ['history','stok','sj','misroute'].forEach(function(k){
+            if (!Array.isArray(d.deleted[k])) d.deleted[k] = [];
+          });
           return d;
         }
       } catch(e) {}
-      return { history: [], stok: [], sj: [], misroute: [], routes: [] };
+      return { history: [], stok: [], sj: [], misroute: [], routes: [], deleted: { history: [], stok: [], sj: [], misroute: [] } };
     }
     function estimateDataBytes(data) {
       try { return JSON.stringify(data).length; } catch (e) { return 0; }
@@ -1504,32 +1508,68 @@
       const list = historyArr || [];
       const metaItem = list.find(function(h){ return h && (h.id === '__APP_META__' || h.masalah === '__APP_META__'); });
       const clean = list.filter(function(h){ return h && h.id !== '__APP_META__' && h.masalah !== '__APP_META__'; });
+      const out = { history: clean, misroute: null, deleted: null };
       if (metaItem && metaItem.meta) {
         if (Array.isArray(metaItem.meta.routes) && metaItem.meta.routes.length) {
           saveStoredRoutes(metaItem.meta.routes);
           refreshMasterRoutesAlias();
         }
-        if (Array.isArray(metaItem.meta.misroute)) {
-          return { history: clean, misroute: metaItem.meta.misroute };
-        }
+        if (Array.isArray(metaItem.meta.misroute)) out.misroute = metaItem.meta.misroute;
+        if (metaItem.meta.deleted) out.deleted = metaItem.meta.deleted;
       }
-      return { history: clean, misroute: null };
+      return out;
     }
 
 
-    function mergeById(localArr, cloudArr) {
+
+    function mergeById(localArr, cloudArr, deletedIds) {
+      const dead = {};
+      (deletedIds || []).forEach(function(id){ dead[String(id)] = true; });
       const map = {};
       (cloudArr || []).forEach(function(it) {
-        if (it && it.id != null) map[String(it.id)] = it;
+        if (!it || it.id == null) return;
+        const id = String(it.id);
+        if (dead[id]) return;
+        map[id] = it;
       });
       (localArr || []).forEach(function(it) {
         if (!it || it.id == null) return;
         const id = String(it.id);
+        if (dead[id]) return;
         const cur = map[id];
         if (!cur || itemTs(it) >= itemTs(cur)) map[id] = it;
       });
       return Object.keys(map).map(function(k){ return map[k]; })
         .sort(function(a,b){ return itemTs(b) - itemTs(a); });
+    }
+
+    function mergeDeleted(localDel, cloudDel) {
+      const set = {};
+      (localDel || []).forEach(function(id){ set[String(id)] = true; });
+      (cloudDel || []).forEach(function(id){ set[String(id)] = true; });
+      return Object.keys(set);
+    }
+
+    function markDeleted(kind, id) {
+      const data = getData();
+      if (!data.deleted) data.deleted = { history: [], stok: [], sj: [], misroute: [] };
+      if (!Array.isArray(data.deleted[kind])) data.deleted[kind] = [];
+      const sid = String(id);
+      if (data.deleted[kind].indexOf(sid) < 0) data.deleted[kind].push(sid);
+      if (data.deleted[kind].length > 5000) data.deleted[kind] = data.deleted[kind].slice(-3000);
+      return data;
+    }
+
+    function purgeDeletedFromData(data) {
+      const d = data || getData();
+      if (!d.deleted) d.deleted = { history: [], stok: [], sj: [], misroute: [] };
+      ['history','stok','sj','misroute'].forEach(function(k) {
+        const dead = {};
+        (d.deleted[k] || []).forEach(function(id){ dead[String(id)] = true; });
+        d[k] = (d[k] || []).filter(function(it){ return it && !dead[String(it.id)]; });
+      });
+      d.history = (d.history || []).filter(function(h){ return h && h.id !== '__APP_META__' && h.masalah !== '__APP_META__'; });
+      return d;
     }
 
     function scheduleCloudSync() {
@@ -1542,14 +1582,18 @@
       const token = getToken();
       if (!token) return { ok: false, reason: 'no_token' };
       try {
-        const data = getData();
+        const data = purgeDeletedFromData(getData());
         const body = JSON.stringify((function(){
           const hist = (data.history || []).filter(function(h){ return h && h.id !== '__APP_META__' && h.masalah !== '__APP_META__'; });
           hist.push({
             id: '__APP_META__',
             masalah: '__APP_META__',
             status: 'meta',
-            meta: { routes: getMasterRoutes(), misroute: data.misroute || [] },
+            meta: {
+              routes: getMasterRoutes(),
+              misroute: data.misroute || [],
+              deleted: data.deleted || { history: [], stok: [], sj: [], misroute: [] }
+            },
             updated_at: new Date().toISOString(),
             created_at: new Date().toISOString()
           });
@@ -1601,23 +1645,33 @@
         cloud.history = metaApplied.history;
         if (metaApplied.misroute) cloud.misroute = metaApplied.misroute;
         const local = getData();
+        const cloudDeleted = (metaApplied.deleted) || { history: [], stok: [], sj: [], misroute: [] };
+        const localDeleted = local.deleted || { history: [], stok: [], sj: [], misroute: [] };
+        const deleted = {
+          history: mergeDeleted(localDeleted.history, cloudDeleted.history),
+          stok: mergeDeleted(localDeleted.stok, cloudDeleted.stok),
+          sj: mergeDeleted(localDeleted.sj, cloudDeleted.sj),
+          misroute: mergeDeleted(localDeleted.misroute, cloudDeleted.misroute)
+        };
         const cloudCount = (cloud.history||[]).length + (cloud.stok||[]).length + (cloud.sj||[]).length + (cloud.misroute||[]).length;
         const localCount = (local.history||[]).length + (local.stok||[]).length + (local.sj||[]).length + (local.misroute||[]).length;
 
-        // Merge per-item by id + updated_at (lokal tidak dibuang)
+        // Merge per-item; ID yang sudah dihapus tidak dikembalikan cloud
         const merged = {
-          history: mergeById(local.history, cloud.history),
-          stok: mergeById(local.stok, cloud.stok),
-          sj: mergeById(local.sj, cloud.sj),
-          misroute: mergeById(local.misroute, cloud.misroute)
+          history: mergeById(local.history, cloud.history, deleted.history),
+          stok: mergeById(local.stok, cloud.stok, deleted.stok),
+          sj: mergeById(local.sj, cloud.sj, deleted.sj),
+          misroute: mergeById(local.misroute, cloud.misroute, deleted.misroute),
+          deleted: deleted,
+          routes: local.routes || (typeof getMasterRoutes === 'function' ? getMasterRoutes() : [])
         };
 
         // Jika preferCloud tapi cloud kosong dan lokal ada isi → tetap pakai merge (jaga lokal)
         if (preferCloud && cloudCount === 0 && localCount > 0) {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(local));
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(purgeDeletedFromData(local)));
           await pushCloudData();
         } else {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(purgeDeletedFromData(merged)));
           // Jika lokal punya item lebih baru / lebih banyak, push hasil merge ke cloud
           const mergedCount = merged.history.length + merged.stok.length + merged.sj.length + (merged.misroute||[]).length;
           if (localCount > cloudCount || mergedCount > cloudCount) {
@@ -2513,10 +2567,11 @@
     }
     function deleteHistory(id) {
       if (!confirm('Yakin hapus data ini?')) return;
-      const data = getData();
-      data.history = data.history.filter(h => h.id !== id);
+      const data = markDeleted('history', id);
+      data.history = (data.history || []).filter(function(h){ return String(h.id) !== String(id); });
       saveData(data);
       loadHistory();
+      if (typeof getToken === 'function' && getToken()) pushCloudData();
     }
 
     // ===== SCAN =====
@@ -3292,8 +3347,8 @@ async function importStackFile(e) {
     }
     function deleteSj(id) {
       if (!confirm('Hapus surat jalan ini?')) return;
-      const data = getData();
-      data.sj = (data.sj || []).filter(s => s.id !== id);
+      const data = markDeleted('sj', id);
+      data.sj = (data.sj || []).filter(function(s){ return String(s.id) !== String(id); });
       saveData(data);
       loadSj();
       if (typeof getToken === 'function' && getToken()) pushCloudData();
@@ -3539,17 +3594,26 @@ async function importStackFile(e) {
       if (!from) return;
       if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) { alert('Format tanggal salah'); return; }
       if (!confirm('Hapus History & SJ dengan tanggal ≤ ' + from + '?')) return;
-      const data = getData();
+      let data = getData();
       const beforeH = (data.history || []).length;
       const beforeS = (data.sj || []).length;
+      (data.history || []).forEach(function(h){
+        if ((h.created_at || '').slice(0,10) <= from) data = markDeleted('history', h.id);
+      });
+      (data.sj || []).forEach(function(s){
+        if ((s.created_at || '').slice(0,10) <= from) data = markDeleted('sj', s.id);
+      });
+      data = getData();
       data.history = (data.history || []).filter(function(h){ return (h.created_at || '').slice(0,10) > from; });
       data.sj = (data.sj || []).filter(function(s){ return (s.created_at || '').slice(0,10) > from; });
       saveData(data);
       loadHistory();
       if (typeof loadSj === 'function') loadSj();
       loadLaporan();
+      if (typeof getToken === 'function' && getToken()) pushCloudData();
       alert('Terhapus history: ' + (beforeH - data.history.length) + ', SJ: ' + (beforeS - data.sj.length));
     }
+
 
     let stackMissingOnly = false;
     function toggleStackMissingOnly() {
@@ -4307,11 +4371,11 @@ async function importStackFile(e) {
 
     function deleteMisroute(id) {
       if (!confirm('Hapus data misroute ini?')) return;
-      const data = getData();
-      data.misroute = (data.misroute || []).filter(function(m){ return m.id !== id; });
+      const data = markDeleted('misroute', id);
+      data.misroute = (data.misroute || []).filter(function(m){ return String(m.id) !== String(id); });
       saveData(data);
       loadMisroute();
-      if (getToken()) pushCloudData();
+      if (typeof getToken === 'function' && getToken()) pushCloudData();
     }
 
     function loadMisroute() {
