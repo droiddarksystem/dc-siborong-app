@@ -529,15 +529,21 @@
     .mr-codes .mr-arrow { color: #78716c; }
     .mr-note { font-size: 10px; color: #78716c; margin: 4px 0 0; word-break: break-word; }
     .mr-meta { font-size: 10px; color: #a8a29e; margin: 4px 0 0; }
+    .mr-foto-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
     .mr-foto-thumb {
       display: block;
-      width: 72px;
-      height: 72px;
+      width: 64px;
+      height: 64px;
       object-fit: cover;
       border-radius: 10px;
       border: 1px solid #fed7aa;
-      margin-top: 8px;
       cursor: pointer;
+      flex: 0 0 auto;
     }
     .mr-card-actions {
       display: flex;
@@ -1060,7 +1066,7 @@
             <input type="text" id="mr-note" placeholder="Rote Pandan, dll." class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm outline-none" />
           </div>
           <div>
-            <label class="block text-[10px] text-gray-500 mb-0.5">Bukti foto label / resi (opsional)</label>
+            <label class="block text-[10px] text-gray-500 mb-0.5">Bukti foto label / resi (bisa banyak)</label>
             <div class="flex gap-2 mb-1">
               <label class="flex-1 border border-dashed border-orange-300 rounded-xl px-2 py-2 text-center text-[11px] text-orange-800 cursor-pointer bg-orange-50">
                 📷 Kamera
@@ -1068,11 +1074,12 @@
               </label>
               <label class="flex-1 border border-dashed border-orange-300 rounded-xl px-2 py-2 text-center text-[11px] text-orange-800 cursor-pointer bg-orange-50">
                 🖼️ Galeri
-                <input type="file" id="mr-foto-gal" accept="image/*" class="hidden" onchange="handleMrFoto(event)" />
+                <input type="file" id="mr-foto-gal" accept="image/*" multiple class="hidden" onchange="handleMrFoto(event)" />
               </label>
             </div>
             <div id="mr-foto-preview" class="flex flex-wrap gap-2"></div>
-            <button type="button" id="mr-foto-clear" onclick="clearMrFoto()" class="hidden text-[10px] text-red-600 mt-1">Hapus foto</button>
+            <button type="button" id="mr-foto-clear" onclick="clearMrFoto()" class="hidden text-[10px] text-red-600 mt-1">Hapus semua foto</button>
+            <p class="text-[10px] text-gray-500 mt-0.5">Maks. 8 foto · otomatis dikompres</p>
           </div>
           <div class="flex gap-2">
             <button type="button" onclick="addMrToQueue()" class="flex-1 bg-violet-600 text-white py-2 rounded-xl text-xs font-semibold">+ Antrikan (beda rute OK)</button>
@@ -3962,14 +3969,11 @@ async function importStackFile(e) {
     }
 
     
-    let mrFotoData = null; // base64
+    let mrFotoList = []; // array base64
 
     function clearMrFoto() {
-      mrFotoData = null;
-      const prev = document.getElementById('mr-foto-preview');
-      if (prev) prev.innerHTML = '';
-      const clr = document.getElementById('mr-foto-clear');
-      if (clr) clr.classList.add('hidden');
+      mrFotoList = [];
+      renderMrFotoPreview();
       const cam = document.getElementById('mr-foto-cam');
       const gal = document.getElementById('mr-foto-gal');
       if (cam) cam.value = '';
@@ -3980,35 +3984,56 @@ async function importStackFile(e) {
       const prev = document.getElementById('mr-foto-preview');
       const clr = document.getElementById('mr-foto-clear');
       if (!prev) return;
-      if (!mrFotoData) {
+      if (!mrFotoList.length) {
         prev.innerHTML = '';
         if (clr) clr.classList.add('hidden');
         return;
       }
-      prev.innerHTML = '<img src="' + mrFotoData + '" alt="bukti" class="w-20 h-20 object-cover rounded-lg border border-orange-200" />';
+      prev.innerHTML = mrFotoList.map(function(src, idx) {
+        return '<div class="relative">' +
+          '<img src="' + src + '" alt="bukti" class="w-16 h-16 object-cover rounded-lg border border-orange-200" onclick="openLightbox(this.src)" />' +
+          '<button type="button" class="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-red-600 text-white text-[10px] leading-5" onclick="removeMrFotoAt(' + idx + ')">×</button>' +
+          '</div>';
+      }).join('');
       if (clr) clr.classList.remove('hidden');
     }
 
-    async function handleMrFoto(e) {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-      try {
-        if (typeof compressImageFile === 'function') {
-          mrFotoData = await compressImageFile(file);
-        } else {
-          const reader = new FileReader();
-          mrFotoData = await new Promise(function(resolve, reject) {
-            reader.onload = function(){ resolve(reader.result); };
-            reader.onerror = reject;
-            reader.readAsDataURL(file);
-          });
-        }
-        renderMrFotoPreview();
-      } catch (err) {
-        alert('Gagal proses foto: ' + (err.message || err));
-      }
-      e.target.value = '';
+    function removeMrFotoAt(idx) {
+      mrFotoList.splice(idx, 1);
+      renderMrFotoPreview();
     }
+
+    async function handleMrFoto(e) {
+      const files = e.target.files ? Array.prototype.slice.call(e.target.files) : [];
+      e.target.value = '';
+      if (!files.length) return;
+      const max = 8;
+      for (let i = 0; i < files.length; i++) {
+        if (mrFotoList.length >= max) {
+          alert('Maksimal ' + max + ' foto');
+          break;
+        }
+        try {
+          let dataUrl;
+          if (typeof compressImageFile === 'function') {
+            dataUrl = await compressImageFile(files[i]);
+          } else {
+            dataUrl = await new Promise(function(resolve, reject) {
+              const reader = new FileReader();
+              reader.onload = function(){ resolve(reader.result); };
+              reader.onerror = reject;
+              reader.readAsDataURL(files[i]);
+            });
+          }
+          if (dataUrl) mrFotoList.push(dataUrl);
+        } catch (err) {
+          console.error(err);
+          alert('Gagal proses foto: ' + (err.message || err));
+        }
+      }
+      renderMrFotoPreview();
+    }
+
 
 
     
@@ -4233,7 +4258,8 @@ async function importStackFile(e) {
         correct_name: rc ? rc.name : '',
         label_name: rl ? rl.name : '',
         note: note || (rc ? rc.name : ''),
-        foto: mrFotoData || null
+        foto: mrFotoList[0] || null,
+        foto_list: mrFotoList.slice()
       });
       renderMrQueue();
       // reset hanya resi/batch & foto; kode bisa diganti utk rute berikutnya
@@ -4262,7 +4288,8 @@ async function importStackFile(e) {
           correct_name: item.correct_name || '',
           label_name: item.label_name || '',
           note: item.note || '',
-          foto: item.foto || null,
+          foto: item.foto || (item.foto_list && item.foto_list[0]) || null,
+          foto_list: item.foto_list || (item.foto ? [item.foto] : []),
           status: 'pending',
           shift: shift,
           share_group: groupId,
@@ -4280,6 +4307,53 @@ async function importStackFile(e) {
       loadMisroute();
       if (getToken()) pushCloudData();
       alert(n + ' data misroute disimpan. Centang lalu Bagikan pilihan untuk kirim sekaligus.');
+    }
+
+
+    
+    function getMrFotos(item) {
+      if (!item) return [];
+      if (item.foto_list && item.foto_list.length) return item.foto_list.slice();
+      if (item.foto) return [item.foto];
+      return [];
+    }
+
+
+    
+    function editMisroute(id) {
+      const data = getData();
+      const item = (data.misroute || []).find(function(m){ return String(m.id) === String(id); });
+      if (!item) { alert('Data tidak ditemukan'); return; }
+      document.getElementById('mr-edit-id').value = item.id;
+      mrBatchResi = (item.resi_list && item.resi_list.length) ? item.resi_list.slice() : (item.resi ? [item.resi] : []);
+      renderMrBatch();
+      const correct = document.getElementById('mr-correct');
+      const label = document.getElementById('mr-label');
+      const note = document.getElementById('mr-note');
+      if (correct) correct.value = item.correct_code || '';
+      if (label) label.value = item.label_code || '';
+      if (note) note.value = item.note || '';
+      mrFotoList = getMrFotos(item);
+      renderMrFotoPreview();
+      if (typeof onRouteInput === 'function') {
+        try { onRouteInput('mr-correct', 'mr-correct-suggest'); } catch (e) {}
+        try { onRouteInput('mr-label', 'mr-label-suggest'); } catch (e) {}
+      }
+      const form = document.getElementById('form-misroute');
+      if (form) form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const hint = document.getElementById('mr-scan-hint');
+      if (hint) hint.textContent = 'Mode edit — ubah lalu Simpan sekarang';
+      // ganti label tombol submit
+      const btn = form ? form.querySelector('button[type="submit"]') : null;
+      if (btn) btn.textContent = 'Update Misroute';
+    }
+
+    function resetMrFormMode() {
+      const form = document.getElementById('form-misroute');
+      const btn = form ? form.querySelector('button[type="submit"]') : null;
+      if (btn) btn.textContent = 'Simpan sekarang';
+      const editId = document.getElementById('mr-edit-id');
+      if (editId) editId.value = '';
     }
 
 
@@ -4316,7 +4390,8 @@ async function importStackFile(e) {
             resi_list: resi_list,
             correct_code: correct_norm, label_code: label_norm, note: note,
             correct_name: rc ? rc.name : '', label_name: rl ? rl.name : '',
-            foto: mrFotoData || data.misroute[idx].foto || null,
+            foto: (mrFotoList[0] || (data.misroute[idx].foto) || null),
+            foto_list: mrFotoList.length ? mrFotoList.slice() : getMrFotos(data.misroute[idx]),
             updated_at: new Date().toISOString()
           });
         }
@@ -4330,7 +4405,8 @@ async function importStackFile(e) {
           correct_name: rc ? rc.name : '',
           label_name: rl ? rl.name : '',
           note: note || (rc ? rc.name : ''),
-          foto: mrFotoData || null,
+          foto: mrFotoList[0] || null,
+          foto_list: mrFotoList.slice(),
           status: 'pending',
           shift: getCurrentShift(),
           created_at: new Date().toISOString(),
@@ -4342,8 +4418,9 @@ async function importStackFile(e) {
       document.getElementById('mr-edit-id').value = '';
       clearMrFoto();
       clearMrBatch();
+      resetMrFormMode();
       loadMisroute();
-      if (getToken()) pushCloudData();
+      if (typeof getToken === 'function' && getToken()) pushCloudData();
       return false;
     }
 
@@ -4402,12 +4479,16 @@ async function importStackFile(e) {
       box.innerHTML = list.map(function(m) {
         const isPend = m.status !== 'done';
         const resis = (m.resi_list && m.resi_list.length) ? m.resi_list : (m.resi ? [m.resi] : []);
+        const fotos = getMrFotos(m);
         const actionBtn = isPend
           ? '<button type="button" data-mr="done" data-id="' + m.id + '" class="mr-act flex-1 py-1.5 rounded-lg text-[11px] font-semibold bg-green-600 text-white">Sudah update</button>'
           : '<button type="button" data-mr="pending" data-id="' + m.id + '" class="mr-act flex-1 py-1.5 rounded-lg text-[11px] font-semibold bg-amber-500 text-white">Belum update</button>';
+        const editBtn = '<button type="button" data-mr="edit" data-id="' + m.id + '" class="mr-act px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-orange-100 text-orange-800 border border-orange-200">Edit</button>';
         const delBtn = '<button type="button" data-mr="del" data-id="' + m.id + '" class="mr-act px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-red-50 text-red-600 border border-red-200">Hapus</button>';
-        const foto = m.foto
-          ? '<img src="' + m.foto + '" alt="bukti" class="mr-foto-thumb" onclick="event.stopPropagation();openLightbox(this.src)" />'
+        const fotoHtml = fotos.length
+          ? ('<div class="mr-foto-row">' + fotos.map(function(src) {
+              return '<img src="' + src + '" alt="bukti" class="mr-foto-thumb" onclick="event.stopPropagation();openLightbox(this.src)" />';
+            }).join('') + '</div>')
           : (isPend ? '<p class="text-[10px] text-amber-700 mt-1">Belum ada foto bukti</p>' : '');
         const resiChips = resis.map(function(r) {
           return '<span class="mr-chip">' + escapeHtml(r) + '</span>';
@@ -4431,11 +4512,12 @@ async function importStackFile(e) {
                   '<span class="bad-code">' + escapeHtml(m.label_code || '') + (m.label_name ? (' · ' + escapeHtml(m.label_name)) : '') + '</span>' +
                 '</p>' +
                 (m.note ? ('<p class="mr-note">' + escapeHtml(m.note) + '</p>') : '') +
-                '<p class="mr-meta">' + (m.created_at ? formatDate(m.created_at) : '') + (m.shift ? (' · ' + escapeHtml(m.shift)) : '') + '</p>' +
-                foto +
+                '<p class="mr-meta">' + (m.created_at ? formatDate(m.created_at) : '') + (m.shift ? (' · ' + escapeHtml(m.shift)) : '') +
+                  (fotos.length ? (' · ' + fotos.length + ' foto') : '') + '</p>' +
+                fotoHtml +
               '</div>' +
             '</div>' +
-            '<div class="mr-card-actions">' + actionBtn + delBtn + '</div>' +
+            '<div class="mr-card-actions">' + actionBtn + editBtn + delBtn + '</div>' +
           '</div>'
         );
       }).join('');
@@ -4445,6 +4527,7 @@ async function importStackFile(e) {
           const act = btn.getAttribute('data-mr');
           if (act === 'done') markMisrouteDone(id);
           else if (act === 'pending') markMisroutePending(id);
+          else if (act === 'edit') editMisroute(id);
           else if (act === 'del') deleteMisroute(id);
         });
       });
@@ -4495,7 +4578,8 @@ async function importStackFile(e) {
         lines.push('   Destination: ' + dest + ' | Label AWB: ' + awb);
         if (m.note) lines.push('   Ket: ' + m.note);
         lines.push('   Status: ' + (m.status === 'done' ? 'Sudah update' : 'Belum update'));
-        if (m.foto) lines.push('   Foto bukti: tersedia di app (tab Misroute)');
+        const nFoto = getMrFotos(m).length;
+        if (nFoto) lines.push('   Foto bukti: ' + nFoto + ' foto (tersedia di app)');
         else lines.push('   Foto bukti: belum ada');
       });
       lines.push('', '_DC Siborong Borong_');
@@ -4523,9 +4607,11 @@ async function importStackFile(e) {
       const text = buildMisrouteShareText(list, title);
       const files = [];
       list.forEach(function(m, idx) {
-        if (!m.foto) return;
-        const f = dataUrlToFile(m.foto, 'misroute-' + (idx + 1) + '.jpg');
-        if (f) files.push(f);
+        const fotos = getMrFotos(m);
+        fotos.forEach(function(src, j) {
+          const f = dataUrlToFile(src, 'misroute-' + (idx + 1) + '-' + (j + 1) + '.jpg');
+          if (f) files.push(f);
+        });
       });
       if (navigator.share) {
         try {
