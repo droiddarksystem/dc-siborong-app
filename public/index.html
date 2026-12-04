@@ -599,10 +599,7 @@
 
   </style>
 </head>
-<body data-app-build="2026-12-04-v53-FORCE" class="min-h-screen">
-  <div id="force-update-banner" style="position:fixed;top:0;left:0;right:0;z-index:99999;background:#16a34a;color:#fff;text-align:center;font-size:12px;font-weight:700;padding:6px 8px;">BUILD v53 · Stak suara + login tetap · Hapus cache jika banner ini tidak muncul</div>
-  <script>setTimeout(function(){var b=document.getElementById('force-update-banner');if(b)b.style.display='none';},8000);</script>
-
+<body class="min-h-screen">
 
   <!-- watermark kardus -->
   <div class="watermark-box" aria-hidden="true">
@@ -626,7 +623,7 @@
         </div>
         <div class="min-w-0">
           <h1>DC Siborong Borong</h1>
-          <p class="sub">History · Scan · Cek Resi · Stok <span id="app-build-label" class="text-[9px] opacity-70"></span></p>
+          <p class="sub">History · Scan · Cek Resi · Stok</p>
         </div>
       </div>
       <div class="user-box">
@@ -725,7 +722,7 @@
                 <input type="file" id="foto-input-cam" accept="image/*" capture="environment" class="hidden" onchange="handleFoto(event)" />
               </label>
               <label class="flex-1 min-w-[120px] border border-dashed border-gray-300 rounded-xl px-3 py-3 text-center text-sm text-gray-600 cursor-pointer bg-gray-50">
-                🖼️ Galeri OCR
+                🖼️ Galeri
                 <input type="file" id="foto-input-gal" accept="image/*" multiple class="hidden" onchange="handleFoto(event)" />
               </label>
             </div>
@@ -822,15 +819,11 @@
               <input type="file" id="stack-file-pdf" accept=".pdf,application/pdf" class="hidden" onchange="importStackPdf(event)" />
             </label>
             <label class="flex-1 min-w-[100px] border border-dashed border-amber-400 rounded-xl px-2 py-2.5 text-center text-xs font-semibold text-amber-900 cursor-pointer bg-amber-50">
-              📷 Kamera OCR
+              📷 Scan Kertas
               <input type="file" id="stack-file-ocr" accept="image/*" capture="environment" class="hidden" onchange="importStackOcr(event)" />
             </label>
-            <label class="flex-1 min-w-[100px] border border-dashed border-orange-400 rounded-xl px-2 py-2.5 text-center text-xs font-semibold text-orange-900 cursor-pointer bg-orange-50">
-              🖼️ Galeri OCR
-              <input type="file" id="stack-file-ocr-gallery" accept="image/*" class="hidden" onchange="importStackOcr(event)" />
-            </label>
           </div>
-          <p class="text-[10px] text-amber-800/80 mb-1">Kamera OCR / Galeri OCR: ambil atau pilih foto yang ada tulisan nomor resi → sistem OCR mendeteksi otomatis.</p>
+          <p class="text-[10px] text-amber-800/80 mb-1">Scan kertas: foto daftar resi → OCR membaca tulisan otomatis.</p>
           <p id="stack-import-info" class="text-[10px] text-emerald-700 mb-2 hidden"></p>
           <textarea id="stack-source" rows="4" placeholder="SPX111...&#10;SPX222...&#10;atau hasil import muncul di sini"
             class="w-full border border-emerald-300 rounded-xl px-3 py-2 text-xs font-mono outline-none bg-white mb-2"></textarea>
@@ -850,15 +843,10 @@
         </div>
 
         <div id="reader" class="w-full mb-3"></div>
-        <div class="flex gap-2 mb-3 flex-wrap">
-          <button id="btn-start-scan" onclick="startScan()" class="flex-1 min-w-[120px] bg-orange-600 text-white py-2.5 rounded-xl text-sm font-medium">Mulai Scan</button>
-          <label class="flex-1 min-w-[120px] bg-emerald-600 text-white py-2.5 rounded-xl text-sm font-medium text-center cursor-pointer">
-            🖼️ Galeri OCR
-            <input type="file" id="scan-gallery-file" accept="image/*" class="hidden" onchange="scanFromGallery(event)" />
-          </label>
-          <button id="btn-stop-scan" onclick="stopScan()" class="hidden flex-1 min-w-[100px] bg-red-500 text-white py-2.5 rounded-xl text-sm font-medium">Stop</button>
+        <div class="flex gap-2 mb-3">
+          <button id="btn-start-scan" onclick="startScan()" class="flex-1 bg-orange-600 text-white py-2.5 rounded-xl text-sm font-medium">Mulai Scan</button>
+          <button id="btn-stop-scan" onclick="stopScan()" class="hidden flex-1 bg-red-500 text-white py-2.5 rounded-xl text-sm font-medium">Stop</button>
         </div>
-        <p class="text-[10px] text-gray-500 -mt-2 mb-3">Galeri OCR: foto barcode ATAU tulisan resi. Coba barcode dulu, lalu OCR teks (foto harus jelas).</p>
         <div id="scan-toast" class="hidden text-xs rounded-xl px-3 py-2 mb-2"></div>
         <div id="scan-result" class="hidden bg-green-50 border border-green-200 rounded-xl p-3">
           <p class="text-xs text-green-700 font-medium mb-1">Terakhir discan:</p>
@@ -984,7 +972,7 @@
                 <input type="file" id="sj-foto-input-cam" accept="image/*" capture="environment" class="hidden" onchange="handleSjFoto(event)" />
               </label>
               <label class="flex-1 min-w-[120px] border border-dashed border-gray-300 rounded-xl px-3 py-3 text-center text-sm text-gray-600 cursor-pointer bg-gray-50">
-                🖼️ Galeri OCR
+                🖼️ Galeri
                 <input type="file" id="sj-foto-input-gal" accept="image/*" multiple class="hidden" onchange="handleSjFoto(event)" />
               </label>
             </div>
@@ -1085,7 +1073,7 @@
                 <input type="file" id="mr-foto-cam" accept="image/*" capture="environment" class="hidden" onchange="handleMrFoto(event)" />
               </label>
               <label class="flex-1 border border-dashed border-orange-300 rounded-xl px-2 py-2 text-center text-[11px] text-orange-800 cursor-pointer bg-orange-50">
-                🖼️ Galeri OCR
+                🖼️ Galeri
                 <input type="file" id="mr-foto-gal" accept="image/*" multiple class="hidden" onchange="handleMrFoto(event)" />
               </label>
             </div>
@@ -1431,37 +1419,23 @@
       updateAuthUI();
     }
     function updateAuthUI() {
-      const token = getToken();
-      let user = getAuthUser();
-      // Jika token ada tapi profil hilang, jangan paksa login lagi
-      if (token && !user) {
-        user = { name: 'User', email: '' };
-        try { localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user)); } catch (e) {}
-      }
+      const user = getAuthUser();
       const modal = document.getElementById('auth-modal');
       const btnOut = document.getElementById('btn-logout');
       const emailL = document.getElementById('user-email-label');
       const nameL = document.getElementById('user-name-label');
-      const buildL = document.getElementById('app-build-label');
-      if (buildL) buildL.textContent = (typeof APP_BUILD !== 'undefined' ? APP_BUILD : '');
-      if (token) {
+      if (user && getToken()) {
         if (modal) modal.classList.add('hidden');
         if (btnOut) btnOut.classList.remove('hidden');
-        if (emailL) emailL.textContent = (user && user.email) || '';
-        if (nameL) nameL.textContent = (user && user.name) || 'User';
+        if (emailL) emailL.textContent = user.email || '';
+        if (nameL) nameL.textContent = user.name || 'User';
       } else {
         if (modal) modal.classList.remove('hidden');
         if (btnOut) btnOut.classList.add('hidden');
-        if (emailL) emailL.textContent = '';
-        if (nameL) nameL.textContent = '';
-      }
-      const cloudDot = document.getElementById('cloud-dot');
-      if (cloudDot) {
-        cloudDot.classList.toggle('bg-green-500', !!token && cloudEnabled);
-        cloudDot.classList.toggle('bg-gray-400', !token || !cloudEnabled);
+        if (emailL) emailL.textContent = 'Powered by';
+        if (nameL) nameL.textContent = 'Amos rcpdroid ~86';
       }
     }
-
     function setAuthTab(mode) {
       authMode = mode === 'register' ? 'register' : 'login';
       const loginBtn = document.getElementById('auth-tab-login');
@@ -1724,26 +1698,18 @@
         updateAuthUI();
         return;
       }
-      // Token ada di localStorage → tetap anggap login (jangan logout hanya karena error server)
-      cloudEnabled = true;
-      updateAuthUI();
       try {
         const res = await fetch('/api/auth/me', { headers: { Authorization: 'Bearer ' + token } });
-        let j = {};
-        try { j = await res.json(); } catch (e) { j = {}; }
-        if (res.status === 401) {
-          clearAuthSession();
-          return;
-        }
+        const j = await res.json();
         if (j.success && j.user) {
           setAuthSession(token, j.user);
-          try { await pullCloudData(false); } catch (e) {}
+          await pullCloudData(false);
         } else {
-          cloudEnabled = true;
-          updateAuthUI();
+          clearAuthSession();
         }
       } catch (e) {
-        cloudEnabled = true;
+        // offline: tetap pakai sesi lokal
+        cloudEnabled = !!token;
         updateAuthUI();
       }
     }
@@ -2494,7 +2460,7 @@
       const item = (data.history || []).find(h => h.id === id);
       if (!item) return;
       const list = getItemResiList(item);
-      const text = list.join('\n');
+      const text = list.join('\\n');
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(text).then(() => alert('Berhasil salin ' + list.length + ' resi')).catch(() => prompt('Salin resi:', list.join(', ')));
       } else {
@@ -2704,28 +2670,25 @@
 
     
     function extractResiFromText(text) {
-      const raw = (typeof fixOcrResiText === 'function' ? fixOcrResiText(text) : String(text || '').toUpperCase());
+      const raw = String(text || '');
       const found = [];
       const seen = {};
-      function add(tok) {
-        let r = cleanResi(tok);
-        if (!r || r.length < 8) return;
-        if (!seen[r]) { seen[r] = true; found.push(r); }
-      }
+      // SPX / TO style + generic long tokens
       const re = /\b(?:SPX[A-Z0-9]{8,}|TO[A-Z0-9]{6,}|[A-Z]{2,5}[A-Z0-9]{8,})\b/gi;
       let m;
-      while ((m = re.exec(raw)) !== null) add(m[0]);
-      raw.split(/[\n\r]+/).forEach(function(line) {
-        const compact = line.replace(/[^A-Z0-9]/g, '');
-        if (/SPX[A-Z0-9]{8,}/i.test(compact) || /TO[A-Z0-9]{6,}/i.test(compact)) add(compact);
-        line.split(/[\s,;|]+/).forEach(add);
-      });
-      const compactAll = raw.replace(/[^A-Z0-9]/g, '');
-      const re2 = /SPX[A-Z0-9]{10,18}/gi;
-      while ((m = re2.exec(compactAll)) !== null) add(m[0]);
+      while ((m = re.exec(raw)) !== null) {
+        const r = cleanResi(m[0]);
+        if (r && r.length >= 8 && !seen[r]) { seen[r] = true; found.push(r); }
+      }
+      // fallback: split lines/commas
+      if (!found.length) {
+        raw.split(/[\s,;|]+/).forEach(function(x) {
+          const r = cleanResi(x);
+          if (r && r.length >= 8 && !seen[r]) { seen[r] = true; found.push(r); }
+        });
+      }
       return found;
     }
-
 
     function applyStackImport(list, label) {
       const uniq = [];
@@ -2896,41 +2859,14 @@
           tessedit_pageseg_mode: '6' // assume uniform block of text
         });
         const text = (result && result.data && result.data.text) || '';
-        let list = [];
-        try { list = extractResiFromOcrText(text) || []; } catch (e1) { console.warn(e1); }
+        const list = extractResiFromOcrText(text);
         if (!list.length) {
-          try { list = extractResiFromText(text) || []; } catch (e2) {}
+          if (info) info.textContent = 'OCR selesai, resi tidak terdeteksi. Coba foto lebih dekat & terang.';
+          alert('Tidak menemukan nomor resi dari foto.\\nTips: foto tegak, terang, dekat ke daftar, hindari bayangan.');
+          return;
         }
-        const ta = document.getElementById('stack-source');
-        if (list.length) {
-          const uniq = [];
-          const seen = {};
-          list.forEach(function(p) {
-            const r = cleanResi(p);
-            if (r && r.length >= 5 && !seen[r]) { seen[r] = true; uniq.push(r); }
-          });
-          if (ta) {
-            const prev = (ta.value || '').trim();
-            const add = uniq.join('\n');
-            const merged = prev ? (prev + '\n' + add) : add;
-            const lines = merged.split(/[\n\r]+/).map(function(x){ return cleanResi(x); }).filter(Boolean);
-            const u2 = [];
-            const s2 = {};
-            lines.forEach(function(r){ if (!s2[r]) { s2[r] = true; u2.push(r); } });
-            ta.value = u2.join('\n');
-            try { ta.focus(); ta.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
-          }
-          applyStackImport(uniq, 'OCR galeri/kamera');
-          if (info) info.textContent = 'OCR: ' + uniq.length + ' resi disalin ke kotak tulisan & dimuat.';
-        } else {
-          if (ta) {
-            const rawLines = String(text).split(/[\n\r]+/).map(function(l){ return l.trim(); }).filter(Boolean);
-            ta.value = rawLines.join('\n');
-            try { ta.focus(); } catch (e) {}
-          }
-          if (info) info.textContent = 'OCR selesai, pola resi belum ketemu. Teks mentah disalin — edit lalu Muat Daftar.';
-          alert('OCR membaca gambar, tapi nomor resi belum terdeteksi otomatis.\nTeks mentah sudah disalin ke kotak. Perbaiki manual lalu tekan Muat Daftar.');
-        }
+        applyStackImport(list, 'Scan kertas');
+        if (info) info.textContent = 'OCR: ' + list.length + ' resi terdeteksi.';
       } catch (err) {
         console.error(err);
         if (info) info.textContent = 'OCR gagal';
@@ -3065,29 +3001,28 @@ async function importStackFile(e) {
 
     function handleStackScan(r) {
       if (!stackReceiveOrder.length) {
-        notifyStackFeedback('empty', 'Muat daftar resi dulu');
+        notifyScanFeedback(false, 'Muat daftar resi dulu');
         return;
       }
       if (Object.prototype.hasOwnProperty.call(stackReceiveMap, r)) {
         if (stackReceiveMap[r]) {
-          notifyStackFeedback('dup', 'Sudah diterima: ' + r);
+          notifyScanFeedback(false, 'Sudah diterima: ' + r);
         } else {
           stackReceiveMap[r] = true;
           renderStackChips();
           const ok = stackReceiveOrder.filter(function(x){ return stackReceiveMap[x]; }).length;
           const total = stackReceiveOrder.length;
-          notifyStackFeedback('ok', '✓ Cocok ' + ok + '/' + total + ' · ' + r);
+          notifyScanFeedback(true, '✓ Cocok ' + ok + '/' + total + ' · ' + r);
           const st = document.getElementById('stack-status');
           if (st) st.textContent = ok === total ? 'Semua diterima!' : ('Kurang ' + (total - ok));
           if (ok === total) {
             try { if (navigator.vibrate) navigator.vibrate([80, 40, 80, 40, 120]); } catch (e) {}
-            try { playStackTone('ok'); } catch (e) {}
           }
         }
       } else {
         if (stackExtra.indexOf(r) === -1) stackExtra.push(r);
         renderStackChips();
-        notifyStackFeedback('unknown', 'Tidak ada di daftar: ' + r);
+        notifyScanFeedback(false, 'Tidak ada di daftar: ' + r);
       }
       lastScanned = r;
       const sr = document.getElementById('scanned-resi');
@@ -3146,113 +3081,6 @@ async function importStackFile(e) {
 
       // mode single: stop setelah 1 scan
       stopScan();
-    }
-
-    async 
-    async function scanFromGallery(e) {
-      const file = e.target.files && e.target.files[0];
-      e.target.value = '';
-      if (!file) return;
-      const toast = document.getElementById('scan-toast');
-      function showHint(msg) {
-        if (toast) {
-          toast.textContent = msg;
-          toast.classList.remove('hidden');
-        }
-      }
-      try {
-        try { if (typeof stopScan === 'function') await stopScan(); } catch (err) {}
-
-        // 1) Barcode dulu
-        let decoded = null;
-        if (typeof Html5Qrcode !== 'undefined') {
-          try {
-            showHint('Membaca barcode dari foto...');
-            const readerId = 'reader-gallery-tmp';
-            let tmp = document.getElementById(readerId);
-            if (!tmp) {
-              tmp = document.createElement('div');
-              tmp.id = readerId;
-              tmp.style.display = 'none';
-              document.body.appendChild(tmp);
-            }
-            const scanner = new Html5Qrcode(readerId);
-            decoded = await scanner.scanFile(file, false);
-            try { await scanner.clear(); } catch (err) {}
-          } catch (err) {
-            decoded = null;
-          }
-        }
-        if (decoded) {
-          const r = cleanResi(decoded);
-          if (r && r.length >= 5) {
-            applyGalleryScanResult(r);
-            showHint('Barcode: ' + r);
-            return;
-          }
-        }
-
-        // 2) OCR teks resi
-        showHint('OCR membaca teks resi...');
-        await ensureTesseract();
-        const pre = await preprocessImageForOcr(file);
-        const result = await Tesseract.recognize(pre, 'eng', {
-          logger: function(m) {
-            if (m.status === 'recognizing text' && m.progress != null) {
-              showHint('OCR membaca... ' + Math.round(m.progress * 100) + '%');
-            }
-          },
-          tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
-          preserve_interword_spaces: '1'
-        });
-        const text = (result && result.data && result.data.text) ? result.data.text : '';
-        let list = extractResiFromText(text);
-        if (!list.length) {
-          list = extractResiFromText(fixOcrResiText(text));
-        }
-        if (!list.length) {
-          alert('Tidak ketemu nomor resi di foto.\\n\\nTips:\\n• Foto terang & fokus\\n• Resi memenuhi frame\\n• Hindari bayangan / miring');
-          showHint('OCR: tidak ada resi');
-          return;
-        }
-        if (isStackScanMode() && list.length > 1) {
-          list.forEach(function(r){ applyGalleryScanResult(r, true); });
-          showHint('OCR: ' + list.length + ' resi');
-          alert('OCR menemukan ' + list.length + ' resi:\\n' + list.slice(0, 12).join('\n') + (list.length > 12 ? '\\n...' : ''));
-        } else {
-          applyGalleryScanResult(list[0]);
-          showHint('OCR: ' + list[0]);
-        }
-      } catch (err) {
-        console.error(err);
-        alert('Gagal baca foto: ' + (err && err.message ? err.message : err));
-      }
-    }
-
-    function isStackScanMode() {
-      const btn = document.getElementById('mode-stack');
-      if (!btn) return false;
-      return btn.className.indexOf('orange') >= 0 || btn.classList.contains('bg-orange-600');
-    }
-
-    function fixOcrResiText(text) {
-      let t = String(text || '').toUpperCase();
-      t = t.replace(/S\s*P\s*X/g, 'SPX');
-      t = t.replace(/5PX/g, 'SPX');
-      t = t.replace(/SP[XK]/g, 'SPX');
-      t = t.replace(/T\s*O(?=[A-Z0-9])/g, 'TO');
-      return t;
-    }
-
-    function applyGalleryScanResult(raw, quiet) {
-      const r = cleanResi(raw);
-      if (!r || r.length < 5) return;
-      if (typeof onScanSuccess === 'function') onScanSuccess(r);
-      else if (typeof handleIncomingScan === 'function') handleIncomingScan(r);
-      else if (isStackScanMode() && typeof handleStackScan === 'function') handleStackScan(r);
-      if (!quiet && typeof notifyScanFeedback === 'function') {
-        try { notifyScanFeedback(true, 'Foto: ' + r); } catch (e) {}
-      }
     }
 
     async function startScan() {
@@ -3815,7 +3643,7 @@ async function importStackFile(e) {
         XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'StakReceive');
         XLSX.writeFile(wb, 'stak-receive-' + new Date().toISOString().slice(0,10) + '.xlsx');
       } else {
-        const csv = 'resi,status,extra\\n' + rows.map(function(r){ return r.resi + ',' + r.status + ',' + (r.extra||''); }).join('\n');
+        const csv = 'resi,status,extra\\n' + rows.map(function(r){ return r.resi + ',' + r.status + ',' + (r.extra||''); }).join('\\n');
         downloadTextFile('stak-receive.csv', csv);
       }
     }
@@ -5102,21 +4930,7 @@ function shareMisroutePending() {
     });
 
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', function() {
-        // Paksa buang cache lama agar index.html baru ikut terpasang
-        navigator.serviceWorker.getRegistrations().then(function(regs) {
-          regs.forEach(function(r){ r.unregister(); });
-        }).catch(function(){});
-        if (window.caches && caches.keys) {
-          caches.keys().then(function(keys) {
-            keys.forEach(function(k){ caches.delete(k); });
-          }).catch(function(){});
-        }
-        // daftar ulang SW baru (jika ada)
-        setTimeout(function() {
-          navigator.serviceWorker.register('./sw.js?v=' + (typeof APP_BUILD !== 'undefined' ? APP_BUILD : Date.now())).catch(function(){});
-        }, 800);
-      });
+      window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });
     }
 
     document.getElementById('resi').addEventListener('keydown', function(e) {
