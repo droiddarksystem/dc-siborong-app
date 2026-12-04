@@ -722,7 +722,7 @@
                 <input type="file" id="foto-input-cam" accept="image/*" capture="environment" class="hidden" onchange="handleFoto(event)" />
               </label>
               <label class="flex-1 min-w-[120px] border border-dashed border-gray-300 rounded-xl px-3 py-3 text-center text-sm text-gray-600 cursor-pointer bg-gray-50">
-                🖼️ Galeri
+                🖼️ Galeri OCR
                 <input type="file" id="foto-input-gal" accept="image/*" multiple class="hidden" onchange="handleFoto(event)" />
               </label>
             </div>
@@ -843,10 +843,15 @@
         </div>
 
         <div id="reader" class="w-full mb-3"></div>
-        <div class="flex gap-2 mb-3">
-          <button id="btn-start-scan" onclick="startScan()" class="flex-1 bg-orange-600 text-white py-2.5 rounded-xl text-sm font-medium">Mulai Scan</button>
-          <button id="btn-stop-scan" onclick="stopScan()" class="hidden flex-1 bg-red-500 text-white py-2.5 rounded-xl text-sm font-medium">Stop</button>
+        <div class="flex gap-2 mb-3 flex-wrap">
+          <button id="btn-start-scan" onclick="startScan()" class="flex-1 min-w-[120px] bg-orange-600 text-white py-2.5 rounded-xl text-sm font-medium">Mulai Scan</button>
+          <label class="flex-1 min-w-[120px] bg-emerald-600 text-white py-2.5 rounded-xl text-sm font-medium text-center cursor-pointer">
+            🖼️ Galeri OCR
+            <input type="file" id="scan-gallery-file" accept="image/*" class="hidden" onchange="scanFromGallery(event)" />
+          </label>
+          <button id="btn-stop-scan" onclick="stopScan()" class="hidden flex-1 min-w-[100px] bg-red-500 text-white py-2.5 rounded-xl text-sm font-medium">Stop</button>
         </div>
+        <p class="text-[10px] text-gray-500 -mt-2 mb-3">Galeri OCR: foto barcode ATAU tulisan resi. Coba barcode dulu, lalu OCR teks (foto harus jelas).</p>
         <div id="scan-toast" class="hidden text-xs rounded-xl px-3 py-2 mb-2"></div>
         <div id="scan-result" class="hidden bg-green-50 border border-green-200 rounded-xl p-3">
           <p class="text-xs text-green-700 font-medium mb-1">Terakhir discan:</p>
@@ -972,7 +977,7 @@
                 <input type="file" id="sj-foto-input-cam" accept="image/*" capture="environment" class="hidden" onchange="handleSjFoto(event)" />
               </label>
               <label class="flex-1 min-w-[120px] border border-dashed border-gray-300 rounded-xl px-3 py-3 text-center text-sm text-gray-600 cursor-pointer bg-gray-50">
-                🖼️ Galeri
+                🖼️ Galeri OCR
                 <input type="file" id="sj-foto-input-gal" accept="image/*" multiple class="hidden" onchange="handleSjFoto(event)" />
               </label>
             </div>
@@ -1073,7 +1078,7 @@
                 <input type="file" id="mr-foto-cam" accept="image/*" capture="environment" class="hidden" onchange="handleMrFoto(event)" />
               </label>
               <label class="flex-1 border border-dashed border-orange-300 rounded-xl px-2 py-2 text-center text-[11px] text-orange-800 cursor-pointer bg-orange-50">
-                🖼️ Galeri
+                🖼️ Galeri OCR
                 <input type="file" id="mr-foto-gal" accept="image/*" multiple class="hidden" onchange="handleMrFoto(event)" />
               </label>
             </div>
@@ -2670,25 +2675,28 @@
 
     
     function extractResiFromText(text) {
-      const raw = String(text || '');
+      const raw = (typeof fixOcrResiText === 'function' ? fixOcrResiText(text) : String(text || '').toUpperCase());
       const found = [];
       const seen = {};
-      // SPX / TO style + generic long tokens
+      function add(tok) {
+        let r = cleanResi(tok);
+        if (!r || r.length < 8) return;
+        if (!seen[r]) { seen[r] = true; found.push(r); }
+      }
       const re = /\b(?:SPX[A-Z0-9]{8,}|TO[A-Z0-9]{6,}|[A-Z]{2,5}[A-Z0-9]{8,})\b/gi;
       let m;
-      while ((m = re.exec(raw)) !== null) {
-        const r = cleanResi(m[0]);
-        if (r && r.length >= 8 && !seen[r]) { seen[r] = true; found.push(r); }
-      }
-      // fallback: split lines/commas
-      if (!found.length) {
-        raw.split(/[\s,;|]+/).forEach(function(x) {
-          const r = cleanResi(x);
-          if (r && r.length >= 8 && !seen[r]) { seen[r] = true; found.push(r); }
-        });
-      }
+      while ((m = re.exec(raw)) !== null) add(m[0]);
+      raw.split(/[\n\r]+/).forEach(function(line) {
+        const compact = line.replace(/[^A-Z0-9]/g, '');
+        if (/SPX[A-Z0-9]{8,}/i.test(compact) || /TO[A-Z0-9]{6,}/i.test(compact)) add(compact);
+        line.split(/[\s,;|]+/).forEach(add);
+      });
+      const compactAll = raw.replace(/[^A-Z0-9]/g, '');
+      const re2 = /SPX[A-Z0-9]{10,18}/gi;
+      while ((m = re2.exec(compactAll)) !== null) add(m[0]);
       return found;
     }
+
 
     function applyStackImport(list, label) {
       const uniq = [];
@@ -3081,6 +3089,113 @@ async function importStackFile(e) {
 
       // mode single: stop setelah 1 scan
       stopScan();
+    }
+
+    async 
+    async function scanFromGallery(e) {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      const toast = document.getElementById('scan-toast');
+      function showHint(msg) {
+        if (toast) {
+          toast.textContent = msg;
+          toast.classList.remove('hidden');
+        }
+      }
+      try {
+        try { if (typeof stopScan === 'function') await stopScan(); } catch (err) {}
+
+        // 1) Barcode dulu
+        let decoded = null;
+        if (typeof Html5Qrcode !== 'undefined') {
+          try {
+            showHint('Membaca barcode dari foto...');
+            const readerId = 'reader-gallery-tmp';
+            let tmp = document.getElementById(readerId);
+            if (!tmp) {
+              tmp = document.createElement('div');
+              tmp.id = readerId;
+              tmp.style.display = 'none';
+              document.body.appendChild(tmp);
+            }
+            const scanner = new Html5Qrcode(readerId);
+            decoded = await scanner.scanFile(file, false);
+            try { await scanner.clear(); } catch (err) {}
+          } catch (err) {
+            decoded = null;
+          }
+        }
+        if (decoded) {
+          const r = cleanResi(decoded);
+          if (r && r.length >= 5) {
+            applyGalleryScanResult(r);
+            showHint('Barcode: ' + r);
+            return;
+          }
+        }
+
+        // 2) OCR teks resi
+        showHint('OCR membaca teks resi...');
+        await ensureTesseract();
+        const pre = await preprocessImageForOcr(file);
+        const result = await Tesseract.recognize(pre, 'eng', {
+          logger: function(m) {
+            if (m.status === 'recognizing text' && m.progress != null) {
+              showHint('OCR membaca... ' + Math.round(m.progress * 100) + '%');
+            }
+          },
+          tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
+          preserve_interword_spaces: '1'
+        });
+        const text = (result && result.data && result.data.text) ? result.data.text : '';
+        let list = extractResiFromText(text);
+        if (!list.length) {
+          list = extractResiFromText(fixOcrResiText(text));
+        }
+        if (!list.length) {
+          alert('Tidak ketemu nomor resi di foto.\\n\\nTips:\\n• Foto terang & fokus\\n• Resi memenuhi frame\\n• Hindari bayangan / miring');
+          showHint('OCR: tidak ada resi');
+          return;
+        }
+        if (isStackScanMode() && list.length > 1) {
+          list.forEach(function(r){ applyGalleryScanResult(r, true); });
+          showHint('OCR: ' + list.length + ' resi');
+          alert('OCR menemukan ' + list.length + ' resi:\\n' + list.slice(0, 12).join('\\n') + (list.length > 12 ? '\\n...' : ''));
+        } else {
+          applyGalleryScanResult(list[0]);
+          showHint('OCR: ' + list[0]);
+        }
+      } catch (err) {
+        console.error(err);
+        alert('Gagal baca foto: ' + (err && err.message ? err.message : err));
+      }
+    }
+
+    function isStackScanMode() {
+      const btn = document.getElementById('mode-stack');
+      if (!btn) return false;
+      return btn.className.indexOf('orange') >= 0 || btn.classList.contains('bg-orange-600');
+    }
+
+    function fixOcrResiText(text) {
+      let t = String(text || '').toUpperCase();
+      t = t.replace(/S\s*P\s*X/g, 'SPX');
+      t = t.replace(/5PX/g, 'SPX');
+      t = t.replace(/SP[XK]/g, 'SPX');
+      t = t.replace(/T\s*O(?=[A-Z0-9])/g, 'TO');
+      return t;
+    }
+
+    function applyGalleryScanResult(raw, quiet) {
+      const r = cleanResi(raw);
+      if (!r || r.length < 5) return;
+      if (typeof onScanSuccess === 'function') onScanSuccess(r);
+      else if (typeof handleIncomingScan === 'function') handleIncomingScan(r);
+      else if (isStackScanMode() && typeof handleStackScan === 'function') handleStackScan(r);
+      if (!quiet && typeof notifyScanFeedback === 'function') {
+        try { notifyScanFeedback(true, 'Foto: ' + r); } catch (e) {}
+      }
     }
 
     async function startScan() {
