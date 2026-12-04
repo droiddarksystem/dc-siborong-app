@@ -819,11 +819,15 @@
               <input type="file" id="stack-file-pdf" accept=".pdf,application/pdf" class="hidden" onchange="importStackPdf(event)" />
             </label>
             <label class="flex-1 min-w-[100px] border border-dashed border-amber-400 rounded-xl px-2 py-2.5 text-center text-xs font-semibold text-amber-900 cursor-pointer bg-amber-50">
-              📷 Scan Kertas
+              📷 Kamera OCR
               <input type="file" id="stack-file-ocr" accept="image/*" capture="environment" class="hidden" onchange="importStackOcr(event)" />
             </label>
+            <label class="flex-1 min-w-[100px] border border-dashed border-orange-400 rounded-xl px-2 py-2.5 text-center text-xs font-semibold text-orange-900 cursor-pointer bg-orange-50">
+              🖼️ Galeri OCR
+              <input type="file" id="stack-file-ocr-gallery" accept="image/*" class="hidden" onchange="importStackOcr(event)" />
+            </label>
           </div>
-          <p class="text-[10px] text-amber-800/80 mb-1">Scan kertas: foto daftar resi → OCR membaca tulisan otomatis.</p>
+          <p class="text-[10px] text-amber-800/80 mb-1">Kamera OCR / Galeri OCR: ambil atau pilih foto yang ada tulisan nomor resi → sistem OCR mendeteksi otomatis.</p>
           <p id="stack-import-info" class="text-[10px] text-emerald-700 mb-2 hidden"></p>
           <textarea id="stack-source" rows="4" placeholder="SPX111...&#10;SPX222...&#10;atau hasil import muncul di sini"
             class="w-full border border-emerald-300 rounded-xl px-3 py-2 text-xs font-mono outline-none bg-white mb-2"></textarea>
@@ -2465,7 +2469,7 @@
       const item = (data.history || []).find(h => h.id === id);
       if (!item) return;
       const list = getItemResiList(item);
-      const text = list.join('\\n');
+      const text = list.join('\n');
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(text).then(() => alert('Berhasil salin ' + list.length + ' resi')).catch(() => prompt('Salin resi:', list.join(', ')));
       } else {
@@ -2867,14 +2871,41 @@
           tessedit_pageseg_mode: '6' // assume uniform block of text
         });
         const text = (result && result.data && result.data.text) || '';
-        const list = extractResiFromOcrText(text);
+        let list = [];
+        try { list = extractResiFromOcrText(text) || []; } catch (e1) { console.warn(e1); }
         if (!list.length) {
-          if (info) info.textContent = 'OCR selesai, resi tidak terdeteksi. Coba foto lebih dekat & terang.';
-          alert('Tidak menemukan nomor resi dari foto.\\nTips: foto tegak, terang, dekat ke daftar, hindari bayangan.');
-          return;
+          try { list = extractResiFromText(text) || []; } catch (e2) {}
         }
-        applyStackImport(list, 'Scan kertas');
-        if (info) info.textContent = 'OCR: ' + list.length + ' resi terdeteksi.';
+        const ta = document.getElementById('stack-source');
+        if (list.length) {
+          const uniq = [];
+          const seen = {};
+          list.forEach(function(p) {
+            const r = cleanResi(p);
+            if (r && r.length >= 5 && !seen[r]) { seen[r] = true; uniq.push(r); }
+          });
+          if (ta) {
+            const prev = (ta.value || '').trim();
+            const add = uniq.join('\n');
+            const merged = prev ? (prev + '\n' + add) : add;
+            const lines = merged.split(/[\n\r]+/).map(function(x){ return cleanResi(x); }).filter(Boolean);
+            const u2 = [];
+            const s2 = {};
+            lines.forEach(function(r){ if (!s2[r]) { s2[r] = true; u2.push(r); } });
+            ta.value = u2.join('\n');
+            try { ta.focus(); ta.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+          }
+          applyStackImport(uniq, 'OCR galeri/kamera');
+          if (info) info.textContent = 'OCR: ' + uniq.length + ' resi disalin ke kotak tulisan & dimuat.';
+        } else {
+          if (ta) {
+            const rawLines = String(text).split(/[\n\r]+/).map(function(l){ return l.trim(); }).filter(Boolean);
+            ta.value = rawLines.join('\n');
+            try { ta.focus(); } catch (e) {}
+          }
+          if (info) info.textContent = 'OCR selesai, pola resi belum ketemu. Teks mentah disalin — edit lalu Muat Daftar.';
+          alert('OCR membaca gambar, tapi nomor resi belum terdeteksi otomatis.\nTeks mentah sudah disalin ke kotak. Perbaiki manual lalu tekan Muat Daftar.');
+        }
       } catch (err) {
         console.error(err);
         if (info) info.textContent = 'OCR gagal';
@@ -3161,7 +3192,7 @@ async function importStackFile(e) {
         if (isStackScanMode() && list.length > 1) {
           list.forEach(function(r){ applyGalleryScanResult(r, true); });
           showHint('OCR: ' + list.length + ' resi');
-          alert('OCR menemukan ' + list.length + ' resi:\\n' + list.slice(0, 12).join('\\n') + (list.length > 12 ? '\\n...' : ''));
+          alert('OCR menemukan ' + list.length + ' resi:\\n' + list.slice(0, 12).join('\n') + (list.length > 12 ? '\\n...' : ''));
         } else {
           applyGalleryScanResult(list[0]);
           showHint('OCR: ' + list[0]);
@@ -3758,7 +3789,7 @@ async function importStackFile(e) {
         XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'StakReceive');
         XLSX.writeFile(wb, 'stak-receive-' + new Date().toISOString().slice(0,10) + '.xlsx');
       } else {
-        const csv = 'resi,status,extra\\n' + rows.map(function(r){ return r.resi + ',' + r.status + ',' + (r.extra||''); }).join('\\n');
+        const csv = 'resi,status,extra\\n' + rows.map(function(r){ return r.resi + ',' + r.status + ',' + (r.extra||''); }).join('\n');
         downloadTextFile('stak-receive.csv', csv);
       }
     }
