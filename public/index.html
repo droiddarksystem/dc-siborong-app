@@ -623,7 +623,7 @@
         </div>
         <div class="min-w-0">
           <h1>DC Siborong Borong</h1>
-          <p class="sub">History · Scan · Cek Resi · Stok</p>
+          <p class="sub">History · Scan · Cek Resi · Stok <span id="app-build-label" class="text-[9px] opacity-70"></span></p>
         </div>
       </div>
       <div class="user-box">
@@ -1428,23 +1428,37 @@
       updateAuthUI();
     }
     function updateAuthUI() {
-      const user = getAuthUser();
+      const token = getToken();
+      let user = getAuthUser();
+      // Jika token ada tapi profil hilang, jangan paksa login lagi
+      if (token && !user) {
+        user = { name: 'User', email: '' };
+        try { localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user)); } catch (e) {}
+      }
       const modal = document.getElementById('auth-modal');
       const btnOut = document.getElementById('btn-logout');
       const emailL = document.getElementById('user-email-label');
       const nameL = document.getElementById('user-name-label');
-      if (user && getToken()) {
+      const buildL = document.getElementById('app-build-label');
+      if (buildL) buildL.textContent = (typeof APP_BUILD !== 'undefined' ? APP_BUILD : '');
+      if (token) {
         if (modal) modal.classList.add('hidden');
         if (btnOut) btnOut.classList.remove('hidden');
-        if (emailL) emailL.textContent = user.email || '';
-        if (nameL) nameL.textContent = user.name || 'User';
+        if (emailL) emailL.textContent = (user && user.email) || '';
+        if (nameL) nameL.textContent = (user && user.name) || 'User';
       } else {
         if (modal) modal.classList.remove('hidden');
         if (btnOut) btnOut.classList.add('hidden');
-        if (emailL) emailL.textContent = 'Powered by';
-        if (nameL) nameL.textContent = 'Amos rcpdroid ~86';
+        if (emailL) emailL.textContent = '';
+        if (nameL) nameL.textContent = '';
+      }
+      const cloudDot = document.getElementById('cloud-dot');
+      if (cloudDot) {
+        cloudDot.classList.toggle('bg-green-500', !!token && cloudEnabled);
+        cloudDot.classList.toggle('bg-gray-400', !token || !cloudEnabled);
       }
     }
+
     function setAuthTab(mode) {
       authMode = mode === 'register' ? 'register' : 'login';
       const loginBtn = document.getElementById('auth-tab-login');
@@ -5085,7 +5099,21 @@ function shareMisroutePending() {
     });
 
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });
+      window.addEventListener('load', function() {
+        // Paksa buang cache lama agar index.html baru ikut terpasang
+        navigator.serviceWorker.getRegistrations().then(function(regs) {
+          regs.forEach(function(r){ r.unregister(); });
+        }).catch(function(){});
+        if (window.caches && caches.keys) {
+          caches.keys().then(function(keys) {
+            keys.forEach(function(k){ caches.delete(k); });
+          }).catch(function(){});
+        }
+        // daftar ulang SW baru (jika ada)
+        setTimeout(function() {
+          navigator.serviceWorker.register('./sw.js?v=' + (typeof APP_BUILD !== 'undefined' ? APP_BUILD : Date.now())).catch(function(){});
+        }, 800);
+      });
     }
 
     document.getElementById('resi').addEventListener('keydown', function(e) {
