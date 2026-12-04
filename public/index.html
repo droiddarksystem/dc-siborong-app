@@ -3969,7 +3969,84 @@ async function importStackFile(e) {
     }
 
     
-    let mrFotoList = []; // array base64
+    
+    const CLOUDINARY_CLOUD = 'yrpmvecy';
+    const CLOUDINARY_PRESET = 'dc_siborong_misroute';
+    const CLOUDINARY_FOLDER = 'dc-siborong/misroute';
+
+    async function uploadToCloudinary(dataUrlOrBlob) {
+      let blob = dataUrlOrBlob;
+      if (typeof dataUrlOrBlob === 'string' && dataUrlOrBlob.indexOf('data:') === 0) {
+        const parts = dataUrlOrBlob.split(',');
+        const mime = (parts[0].match(/:(.*?);/) || [])[1] || 'image/jpeg';
+        const bin = atob(parts[1] || '');
+        const arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        blob = new Blob([arr], { type: mime });
+      }
+      const fd = new FormData();
+      fd.append('file', blob, 'bukti.jpg');
+      fd.append('upload_preset', CLOUDINARY_PRESET);
+      fd.append('folder', CLOUDINARY_FOLDER);
+      const res = await fetch('https://api.cloudinary.com/v1_1/' + CLOUDINARY_CLOUD + '/image/upload', {
+        method: 'POST',
+        body: fd
+      });
+      const j = await res.json();
+      if (!res.ok || !j.secure_url) {
+        throw new Error((j && j.error && j.error.message) || ('Upload gagal HTTP ' + res.status));
+      }
+      return j.secure_url;
+    }
+
+    async function ensureMrFotosUploaded(list) {
+      const out = [];
+      for (let i = 0; i < (list || []).length; i++) {
+        const item = list[i];
+        if (typeof item === 'string') {
+          if (item.indexOf('http') === 0) {
+            out.push({ url: item, local: item });
+            continue;
+          }
+          try {
+            const url = await uploadToCloudinary(item);
+            out.push({ url: url, local: item });
+          } catch (e) {
+            console.error(e);
+            out.push({ local: item, url: null, error: String(e.message || e) });
+          }
+          continue;
+        }
+        if (item && item.url) { out.push(item); continue; }
+        if (item && item.local) {
+          try {
+            const url = await uploadToCloudinary(item.local);
+            out.push({ url: url, local: item.local });
+          } catch (e) {
+            console.error(e);
+            out.push({ local: item.local, url: null, error: String(e.message || e) });
+          }
+        }
+      }
+      return out;
+    }
+
+    function mrFotoUrls(list) {
+      return (list || []).map(function(x) {
+        if (typeof x === 'string') return x.indexOf('http') === 0 ? x : null;
+        return (x && x.url) || null;
+      }).filter(Boolean);
+    }
+
+    function mrFotoLocals(list) {
+      return (list || []).map(function(x) {
+        if (typeof x === 'string') return x;
+        return (x && (x.local || x.url)) || null;
+      }).filter(Boolean);
+    }
+
+
+    let mrFotoList = []; // {local,url}
 
     function clearMrFoto() {
       mrFotoList = [];
@@ -3989,9 +4066,16 @@ async function importStackFile(e) {
         if (clr) clr.classList.add('hidden');
         return;
       }
-      prev.innerHTML = mrFotoList.map(function(src, idx) {
+      prev.innerHTML = mrFotoList.map(function(item, idx) {
+        const src = (typeof item === 'string') ? item : (item.local || item.url || '');
+        const badge = (typeof item === 'object' && item.url)
+          ? '<span class="absolute bottom-0 left-0 right-0 text-[8px] text-center bg-green-600 text-white">Link</span>'
+          : (typeof item === 'object' && item.uploading)
+            ? '<span class="absolute bottom-0 left-0 right-0 text-[8px] text-center bg-amber-500 text-white">Upload...</span>'
+            : '';
         return '<div class="relative">' +
           '<img src="' + src + '" alt="bukti" class="w-16 h-16 object-cover rounded-lg border border-orange-200" onclick="openLightbox(this.src)" />' +
+          badge +
           '<button type="button" class="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-red-600 text-white text-[10px] leading-5" onclick="removeMrFotoAt(' + idx + ')">×</button>' +
           '</div>';
       }).join('');
@@ -4025,7 +4109,27 @@ async function importStackFile(e) {
               reader.readAsDataURL(files[i]);
             });
           }
-          if (dataUrl) mrFotoList.push(dataUrl);
+          if (!dataUrl) continue;
+          const entry = { local: dataUrl, url: null, uploading: true };
+          mrFotoList.push(entry);
+          renderMrFotoPreview();
+          (async function(idx) {
+            try {
+              const url = await uploadToCloudinary(dataUrl);
+              if (mrFotoList[idx]) {
+                mrFotoList[idx].url = url;
+                mrFotoList[idx].uploading = false;
+              }
+            } catch (err) {
+              console.error(err);
+              if (mrFotoList[idx]) {
+                mrFotoList[idx].uploading = false;
+                mrFotoList[idx].error = String(err.message || err);
+              }
+              alert('Upload Cloudinary gagal: ' + (err.message || err));
+            }
+            renderMrFotoPreview();
+          })(mrFotoList.length - 1);
         } catch (err) {
           console.error(err);
           alert('Gagal proses foto: ' + (err.message || err));
@@ -4033,6 +4137,7 @@ async function importStackFile(e) {
       }
       renderMrFotoPreview();
     }
+
 
 
 
@@ -4232,7 +4337,7 @@ async function importStackFile(e) {
       renderMrQueue();
     }
 
-    function addMrToQueue() {
+    async function addMrToQueue() {
       const inputResi = cleanResi((document.getElementById('mr-resi') || {}).value || '');
       if (inputResi && inputResi.length >= 5 && mrBatchResi.indexOf(inputResi) < 0) {
         mrBatchResi.push(inputResi);
@@ -4250,6 +4355,14 @@ async function importStackFile(e) {
         alert('Kode benar dan kode label sama');
         return;
       }
+      try {
+        const hint = document.getElementById('mr-scan-hint');
+        if (hint && mrFotoList.length) hint.textContent = 'Upload foto Cloudinary...';
+        mrFotoList = await ensureMrFotosUploaded(mrFotoList);
+        renderMrFotoPreview();
+      } catch (e) { console.error(e); }
+      const fotoUrls = mrFotoUrls(mrFotoList);
+      const fotoLocals = mrFotoLocals(mrFotoList);
       mrQueue.push({
         resi: mrBatchResi[0],
         resi_list: mrBatchResi.slice(),
@@ -4258,11 +4371,11 @@ async function importStackFile(e) {
         correct_name: rc ? rc.name : '',
         label_name: rl ? rl.name : '',
         note: note || (rc ? rc.name : ''),
-        foto: mrFotoList[0] || null,
-        foto_list: mrFotoList.slice()
+        foto: fotoUrls[0] || fotoLocals[0] || null,
+        foto_list: fotoLocals,
+        foto_urls: fotoUrls
       });
       renderMrQueue();
-      // reset hanya resi/batch & foto; kode bisa diganti utk rute berikutnya
       clearMrBatch();
       clearMrFoto();
       const ri = document.getElementById('mr-resi');
@@ -4288,8 +4401,9 @@ async function importStackFile(e) {
           correct_name: item.correct_name || '',
           label_name: item.label_name || '',
           note: item.note || '',
-          foto: item.foto || (item.foto_list && item.foto_list[0]) || null,
-          foto_list: item.foto_list || (item.foto ? [item.foto] : []),
+          foto: item.foto || (item.foto_urls && item.foto_urls[0]) || (item.foto_list && item.foto_list[0]) || null,
+          foto_list: item.foto_list || [],
+          foto_urls: item.foto_urls || [],
           status: 'pending',
           shift: shift,
           share_group: groupId,
@@ -4313,8 +4427,28 @@ async function importStackFile(e) {
     
     function getMrFotos(item) {
       if (!item) return [];
-      if (item.foto_list && item.foto_list.length) return item.foto_list.slice();
+      if (item.foto_list && item.foto_list.length) {
+        return item.foto_list.map(function(x) {
+          if (typeof x === 'string') return x;
+          return (x && (x.local || x.url)) || '';
+        }).filter(Boolean);
+      }
+      if (item.foto_urls && item.foto_urls.length) return item.foto_urls.slice();
       if (item.foto) return [item.foto];
+      return [];
+    }
+
+    function getMrFotoLinks(item) {
+      if (!item) return [];
+      if (item.foto_urls && item.foto_urls.length) return item.foto_urls.filter(Boolean);
+      if (item.foto_list && item.foto_list.length) {
+        return item.foto_list.map(function(x) {
+          if (typeof x === 'string' && x.indexOf('http') === 0) return x;
+          if (x && x.url) return x.url;
+          return null;
+        }).filter(Boolean);
+      }
+      if (item.foto && String(item.foto).indexOf('http') === 0) return [item.foto];
       return [];
     }
 
@@ -4333,7 +4467,11 @@ async function importStackFile(e) {
       if (correct) correct.value = item.correct_code || '';
       if (label) label.value = item.label_code || '';
       if (note) note.value = item.note || '';
-      mrFotoList = getMrFotos(item);
+      const links = getMrFotoLinks(item);
+      const locals = getMrFotos(item);
+      mrFotoList = locals.map(function(src, i) {
+        return { local: src, url: links[i] || (String(src).indexOf('http') === 0 ? src : null) };
+      });
       renderMrFotoPreview();
       if (typeof onRouteInput === 'function') {
         try { onRouteInput('mr-correct', 'mr-correct-suggest'); } catch (e) {}
@@ -4357,7 +4495,7 @@ async function importStackFile(e) {
     }
 
 
-    function submitMisroute(e) {
+    async function submitMisroute(e) {
       e.preventDefault();
       // batch: pakai daftar; jika kosong coba input tunggal
       const inputResi = cleanResi((document.getElementById('mr-resi') || {}).value || '');
@@ -4373,10 +4511,18 @@ async function importStackFile(e) {
       const rl = findRouteByCode(label_code);
       const correct_norm = rc ? ('BD-' + rc.code) : correct_code;
       const label_norm = rl ? ('BD-' + rl.code) : label_code;
-      if (rc && rl && rc.code === rl.code) {
+      if (rc && rl && String(rc.code) === String(rl.code)) {
         alert('Kode benar dan kode label sama — ini bukan misroute');
         return false;
       }
+      try {
+        const hint = document.getElementById('mr-scan-hint');
+        if (hint && mrFotoList.length) hint.textContent = 'Mengupload foto ke Cloudinary...';
+        mrFotoList = await ensureMrFotosUploaded(mrFotoList);
+        renderMrFotoPreview();
+      } catch (e) { console.error(e); }
+      const fotoUrls = mrFotoUrls(mrFotoList);
+      const fotoLocals = mrFotoLocals(mrFotoList);
       const data = getData();
       if (!data.misroute) data.misroute = [];
       const editId = document.getElementById('mr-edit-id').value;
@@ -4390,8 +4536,9 @@ async function importStackFile(e) {
             resi_list: resi_list,
             correct_code: correct_norm, label_code: label_norm, note: note,
             correct_name: rc ? rc.name : '', label_name: rl ? rl.name : '',
-            foto: (mrFotoList[0] || (data.misroute[idx].foto) || null),
-            foto_list: mrFotoList.length ? mrFotoList.slice() : getMrFotos(data.misroute[idx]),
+            foto: fotoUrls[0] || fotoLocals[0] || data.misroute[idx].foto || null,
+            foto_list: fotoLocals.length ? fotoLocals : getMrFotos(data.misroute[idx]),
+            foto_urls: fotoUrls,
             updated_at: new Date().toISOString()
           });
         }
@@ -4405,8 +4552,9 @@ async function importStackFile(e) {
           correct_name: rc ? rc.name : '',
           label_name: rl ? rl.name : '',
           note: note || (rc ? rc.name : ''),
-          foto: mrFotoList[0] || null,
-          foto_list: mrFotoList.slice(),
+          foto: fotoUrls[0] || fotoLocals[0] || null,
+          foto_list: fotoLocals,
+          foto_urls: fotoUrls,
           status: 'pending',
           shift: getCurrentShift(),
           created_at: new Date().toISOString(),
@@ -4578,9 +4726,15 @@ async function importStackFile(e) {
         lines.push('   Destination: ' + dest + ' | Label AWB: ' + awb);
         if (m.note) lines.push('   Ket: ' + m.note);
         lines.push('   Status: ' + (m.status === 'done' ? 'Sudah update' : 'Belum update'));
-        const nFoto = getMrFotos(m).length;
-        if (nFoto) lines.push('   Foto bukti: ' + nFoto + ' foto (tersedia di app)');
-        else lines.push('   Foto bukti: belum ada');
+        const links = getMrFotoLinks(m);
+        if (links.length) {
+          lines.push('   Foto bukti:');
+          links.forEach(function(u, j){ lines.push('   ' + (j + 1) + ') ' + u); });
+        } else {
+          const nFoto = getMrFotos(m).length;
+          if (nFoto) lines.push('   Foto bukti: ' + nFoto + ' foto (belum ada link — upload ulang)');
+          else lines.push('   Foto bukti: belum ada');
+        }
       });
       lines.push('', '_DC Siborong Borong_');
       return lines.join('\n');
