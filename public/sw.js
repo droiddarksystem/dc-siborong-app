@@ -1,4 +1,4 @@
-const CACHE = 'dc-siborong-2026-12-04-v52';
+const CACHE = 'dc-siborong-2026-12-04-v53';
 const PRECACHE = [];
 
 self.addEventListener('install', (e) => {
