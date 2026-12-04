@@ -1707,18 +1707,26 @@
         updateAuthUI();
         return;
       }
+      // Token ada di localStorage → tetap anggap login (jangan logout hanya karena error server)
+      cloudEnabled = true;
+      updateAuthUI();
       try {
         const res = await fetch('/api/auth/me', { headers: { Authorization: 'Bearer ' + token } });
-        const j = await res.json();
+        let j = {};
+        try { j = await res.json(); } catch (e) { j = {}; }
+        if (res.status === 401) {
+          clearAuthSession();
+          return;
+        }
         if (j.success && j.user) {
           setAuthSession(token, j.user);
-          await pullCloudData(false);
+          try { await pullCloudData(false); } catch (e) {}
         } else {
-          clearAuthSession();
+          cloudEnabled = true;
+          updateAuthUI();
         }
       } catch (e) {
-        // offline: tetap pakai sesi lokal
-        cloudEnabled = !!token;
+        cloudEnabled = true;
         updateAuthUI();
       }
     }
@@ -3040,28 +3048,29 @@ async function importStackFile(e) {
 
     function handleStackScan(r) {
       if (!stackReceiveOrder.length) {
-        notifyScanFeedback(false, 'Muat daftar resi dulu');
+        notifyStackFeedback('empty', 'Muat daftar resi dulu');
         return;
       }
       if (Object.prototype.hasOwnProperty.call(stackReceiveMap, r)) {
         if (stackReceiveMap[r]) {
-          notifyScanFeedback(false, 'Sudah diterima: ' + r);
+          notifyStackFeedback('dup', 'Sudah diterima: ' + r);
         } else {
           stackReceiveMap[r] = true;
           renderStackChips();
           const ok = stackReceiveOrder.filter(function(x){ return stackReceiveMap[x]; }).length;
           const total = stackReceiveOrder.length;
-          notifyScanFeedback(true, '✓ Cocok ' + ok + '/' + total + ' · ' + r);
+          notifyStackFeedback('ok', '✓ Cocok ' + ok + '/' + total + ' · ' + r);
           const st = document.getElementById('stack-status');
           if (st) st.textContent = ok === total ? 'Semua diterima!' : ('Kurang ' + (total - ok));
           if (ok === total) {
             try { if (navigator.vibrate) navigator.vibrate([80, 40, 80, 40, 120]); } catch (e) {}
+            try { playStackTone('ok'); } catch (e) {}
           }
         }
       } else {
         if (stackExtra.indexOf(r) === -1) stackExtra.push(r);
         renderStackChips();
-        notifyScanFeedback(false, 'Tidak ada di daftar: ' + r);
+        notifyStackFeedback('unknown', 'Tidak ada di daftar: ' + r);
       }
       lastScanned = r;
       const sr = document.getElementById('scanned-resi');
