@@ -1516,12 +1516,12 @@
       const list = historyArr || [];
       const metaItem = list.find(function(h){ return h && (h.id === '__APP_META__' || h.masalah === '__APP_META__'); });
       const clean = list.filter(function(h){ return h && h.id !== '__APP_META__' && h.masalah !== '__APP_META__'; });
-      const out = { history: clean, misroute: null, deleted: null };
+      // Daftar BD dari cloud tidak langsung menimpa lokal. Pemilihan versi
+      // dilakukan di pullCloudData berdasarkan waktu perubahan.
+      const out = { history: clean, misroute: null, deleted: null, routes: null, routesUpdatedAt: 0 };
       if (metaItem && metaItem.meta) {
-        if (Array.isArray(metaItem.meta.routes) && metaItem.meta.routes.length) {
-          saveStoredRoutes(metaItem.meta.routes);
-          refreshMasterRoutesAlias();
-        }
+        if (Array.isArray(metaItem.meta.routes)) out.routes = metaItem.meta.routes;
+        out.routesUpdatedAt = Number(metaItem.meta.routesUpdatedAt || 0) || 0;
         if (Array.isArray(metaItem.meta.misroute)) out.misroute = metaItem.meta.misroute;
         if (metaItem.meta.deleted) out.deleted = metaItem.meta.deleted;
       }
@@ -1599,6 +1599,7 @@
             status: 'meta',
             meta: {
               routes: getMasterRoutes(),
+              routesUpdatedAt: Number(localStorage.getItem(ROUTES_UPDATED_KEY) || 0) || 0,
               misroute: data.misroute || [],
               deleted: data.deleted || { history: [], stok: [], sj: [], misroute: [] }
             },
@@ -1653,6 +1654,35 @@
         cloud.history = metaApplied.history;
         if (metaApplied.misroute) cloud.misroute = metaApplied.misroute;
         const local = getData();
+
+        // Utamakan versi master BD yang timestamp-nya lebih baru.
+        // Untuk data versi lama tanpa timestamp, pertahankan BD custom lokal.
+        const localRoutes = getMasterRoutes();
+        const cloudRoutes = Array.isArray(metaApplied.routes) ? metaApplied.routes : null;
+        const localRouteStamp = Number(localStorage.getItem(ROUTES_UPDATED_KEY) || 0) || 0;
+        const cloudRouteStamp = Number(metaApplied.routesUpdatedAt || 0) || 0;
+        const seedCodes = {};
+        (MASTER_ROUTES_SEED || []).forEach(function(r){ seedCodes[String(r.code)] = true; });
+        const localHasCustomRoutes = localRoutes.some(function(r){ return r && !seedCodes[String(r.code)]; });
+        let selectedRoutes = localRoutes;
+        let shouldPushRoutes = false;
+        if (cloudRoutes && cloudRoutes.length) {
+          if (localRouteStamp > cloudRouteStamp) {
+            selectedRoutes = localRoutes;
+            shouldPushRoutes = true;
+          } else if (cloudRouteStamp > localRouteStamp) {
+            selectedRoutes = cloudRoutes;
+          } else if (localHasCustomRoutes) {
+            selectedRoutes = localRoutes;
+            shouldPushRoutes = JSON.stringify(localRoutes) !== JSON.stringify(cloudRoutes);
+          } else {
+            selectedRoutes = cloudRoutes;
+          }
+        }
+        if (selectedRoutes) {
+          saveStoredRoutes(selectedRoutes, selectedRoutes === localRoutes ? localRouteStamp : cloudRouteStamp);
+          refreshMasterRoutesAlias();
+        }
         const cloudDeleted = (metaApplied.deleted) || { history: [], stok: [], sj: [], misroute: [] };
         const localDeleted = local.deleted || { history: [], stok: [], sj: [], misroute: [] };
         const deleted = {
@@ -1682,7 +1712,7 @@
           localStorage.setItem(STORAGE_KEY, JSON.stringify(purgeDeletedFromData(merged)));
           // Jika lokal punya item lebih baru / lebih banyak, push hasil merge ke cloud
           const mergedCount = merged.history.length + merged.stok.length + merged.sj.length + (merged.misroute||[]).length;
-          if (localCount > cloudCount || mergedCount > cloudCount) {
+          if (localCount > cloudCount || mergedCount > cloudCount || shouldPushRoutes) {
             await pushCloudData();
           }
         }
@@ -3794,6 +3824,7 @@ async function importStackFile(e) {
     ];
 
     const ROUTES_STORE_KEY = 'dc_siborong_routes_v1';
+    const ROUTES_UPDATED_KEY = 'dc_siborong_routes_updated_at_v1';
 
     function loadStoredRoutes() {
       try {
@@ -3807,12 +3838,16 @@ async function importStackFile(e) {
       const seed = MASTER_ROUTES_SEED.map(function(r) {
         return { code: String(r.code), name: r.name, lat: r.lat, lng: r.lng };
       });
-      saveStoredRoutes(seed);
+      saveStoredRoutes(seed, 0);
       return seed;
     }
 
-    function saveStoredRoutes(arr) {
+    function saveStoredRoutes(arr, updatedAt) {
       localStorage.setItem(ROUTES_STORE_KEY, JSON.stringify(arr || []));
+      const stamp = (updatedAt === undefined || updatedAt === null)
+        ? Date.now()
+        : (Number(updatedAt) || 0);
+      localStorage.setItem(ROUTES_UPDATED_KEY, String(stamp));
     }
 
     function getMasterRoutes() {
