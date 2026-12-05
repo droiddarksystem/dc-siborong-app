@@ -758,6 +758,7 @@
         <div class="grid grid-cols-2 gap-2 mb-2">
           <button type="button" onclick="shareDailyReport()" class="bg-orange-600 text-white py-2.5 rounded-xl text-xs font-semibold">Bagikan laporan harian</button>
           <button type="button" onclick="exportAllExcel()" class="bg-green-600 text-white py-2.5 rounded-xl text-xs font-semibold">Export semua Excel</button>
+          <button type="button" onclick="exportBackupJson()" class="bg-blue-600 text-white py-2.5 rounded-xl text-xs font-semibold">Backup JSON (semua data & foto)</button>
           <label class="bg-white border border-orange-200 text-orange-800 py-2.5 rounded-xl text-xs font-semibold text-center cursor-pointer">
             Import backup
             <input type="file" accept=".xlsx,.xls,.csv,.json" class="hidden" onchange="importBackupFile(event)" />
@@ -2583,50 +2584,67 @@
 
     // ===== SCAN =====
     
+    // Satu AudioContext dipakai ulang. Browser HP biasanya mewajibkan aktivasi
+    // audio dari sentuhan pengguna sebelum bunyi otomatis boleh diputar.
+    let scanAudioContext = null;
+    let scanAudioReady = false;
+
+    async function unlockScanAudio() {
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return false;
+        if (!scanAudioContext || scanAudioContext.state === 'closed') scanAudioContext = new Ctx();
+        if (scanAudioContext.state === 'suspended') await scanAudioContext.resume();
+        scanAudioReady = scanAudioContext.state === 'running';
+        return scanAudioReady;
+      } catch (e) {
+        scanAudioReady = false;
+        return false;
+      }
+    }
+
+    function playScanTone(ok) {
+      try {
+        const ctx = scanAudioContext;
+        if (!ctx || ctx.state !== 'running') return;
+        const now = ctx.currentTime;
+        function tone(start, frequency, duration, volume, type) {
+          const oscillator = ctx.createOscillator();
+          const gain = ctx.createGain();
+          oscillator.type = type || 'sine';
+          oscillator.frequency.setValueAtTime(frequency, start);
+          gain.gain.setValueAtTime(0.0001, start);
+          gain.gain.linearRampToValueAtTime(volume, start + 0.012);
+          gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+          oscillator.connect(gain);
+          gain.connect(ctx.destination);
+          oscillator.start(start);
+          oscillator.stop(start + duration + 0.02);
+        }
+        if (ok) {
+          // Berhasil: dua nada tinggi, pendek dan mudah dibedakan.
+          tone(now, 1046, 0.10, 0.13, 'sine');
+          tone(now + 0.13, 1318, 0.13, 0.13, 'sine');
+        } else {
+          // Gagal/duplikat: dua nada rendah dengan karakter tegas.
+          tone(now, 220, 0.18, 0.18, 'square');
+          tone(now + 0.23, 165, 0.22, 0.18, 'square');
+        }
+      } catch (e) {}
+    }
+
     function notifyScanFeedback(ok, msg) {
       try {
         if (navigator.vibrate) {
-          navigator.vibrate(ok ? [40, 40, 40] : [160, 80, 160, 80, 200]);
+          navigator.vibrate(ok ? [45, 35, 65] : [180, 70, 180]);
         }
       } catch (e) {}
-      try {
-        const Ctx = window.AudioContext || window.webkitAudioContext;
-        if (Ctx) {
-          const ctx = new Ctx();
-          const now = ctx.currentTime;
-          if (ok) {
-            // cocok: bip tinggi pendek
-            const o = ctx.createOscillator();
-            const g = ctx.createGain();
-            o.type = 'sine';
-            o.frequency.value = 920;
-            g.gain.value = 0.08;
-            o.connect(g); g.connect(ctx.destination);
-            o.start(now);
-            g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-            o.stop(now + 0.15);
-            setTimeout(function(){ try { ctx.close(); } catch (e) {} }, 200);
-          } else {
-            // tidak sesuai: nada rendah lebih keras + 2x bip
-            function beep(start, freq, dur, vol) {
-              const o = ctx.createOscillator();
-              const g = ctx.createGain();
-              o.type = 'square';
-              o.frequency.value = freq;
-              g.gain.setValueAtTime(vol, start);
-              g.gain.exponentialRampToValueAtTime(0.001, start + dur);
-              o.connect(g); g.connect(ctx.destination);
-              o.start(start);
-              o.stop(start + dur + 0.02);
-            }
-            beep(now, 180, 0.22, 0.14);
-            beep(now + 0.28, 160, 0.28, 0.16);
-            setTimeout(function(){ try { ctx.close(); } catch (e) {} }, 700);
-          }
-        }
-      } catch (e) {}
+      playScanTone(!!ok);
       if (typeof showScanToast === 'function') showScanToast(msg, ok ? 'ok' : 'dup');
     }
+
+    // Membuka izin audio setelah interaksi pengguna pertama.
+    document.addEventListener('pointerdown', function() { unlockScanAudio(); }, { once: true, passive: true });
 
     let pdaAutoTimer = null;
     let pdaLastLen = 0;
@@ -3051,39 +3069,46 @@ async function importStackFile(e) {
         return;
       }
       lastScanned = r;
-      document.getElementById('scanned-resi').textContent = r;
-      document.getElementById('scan-result').classList.remove('hidden');
+      const scannedLabel = document.getElementById('scanned-resi');
+      const resultBox = document.getElementById('scan-result');
+      if (scannedLabel) scannedLabel.textContent = r;
+      if (resultBox) resultBox.classList.remove('hidden');
 
       if (scanMode === 'batch') {
         const now = Date.now();
-        // cooldown label yang sama agar tidak spam confirm
-        if (r === lastBatchAccepted && (now - lastBatchTime) < BATCH_COOLDOWN_MS) {
-          return;
-        }
+        // Abaikan pembacaan berulang sangat cepat dari kamera yang sama.
+        if (r === lastBatchAccepted && (now - lastBatchTime) < BATCH_COOLDOWN_MS) return;
+
         if (resiListData.includes(r)) {
-          showScanToast('Duplikat di daftar: ' + r, 'dup');
           lastBatchAccepted = r;
           lastBatchTime = now;
+          notifyScanFeedback(false, 'Duplikat di daftar: ' + r);
           return;
         }
+
         const result = tambahResiKeList(r, { silent: true, fromBatch: true });
+        lastBatchAccepted = r;
+        lastBatchTime = now;
         if (result === 'ok') {
-          lastBatchAccepted = r;
-          lastBatchTime = now;
-          try { if (navigator.vibrate) navigator.vibrate(40); } catch (e) {}
-        } else if (result === 'dup_list') {
-          lastBatchAccepted = r;
-          lastBatchTime = now;
+          notifyScanFeedback(true, '✓ Resi masuk daftar batch: ' + r);
+        } else if (result === 'dup_list' || result === 'dup_history_cancel') {
+          notifyScanFeedback(false, 'Resi tidak ditambahkan: ' + r);
+        } else {
+          notifyScanFeedback(false, 'Resi tidak valid: ' + r);
         }
-        // dup_history_cancel: user menolak — tetap lanjut scan
+        // Batch masuk ke daftar sementara/form. Tekan Simpan di History
+        // agar menjadi data permanen dan tersinkron ke cloud.
         return;
       }
 
-      // mode single: stop setelah 1 scan
+      // Mode tunggal: scan terbaca, tetapi belum menjadi History sampai
+      // pengguna memilih "Ke History" lalu menekan tombol Simpan.
+      notifyScanFeedback(true, 'Barcode terbaca: ' + r);
       stopScan();
     }
 
     async function startScan() {
+      await unlockScanAudio();
       if (html5QrCode) return;
       html5QrCode = new Html5Qrcode('reader');
       try {
@@ -3492,6 +3517,29 @@ async function importStackFile(e) {
       setTimeout(function(){ URL.revokeObjectURL(a.href); }, 2000);
     }
 
+    function exportBackupJson() {
+      try {
+        const data = getData();
+        const backup = {
+          app: 'DC Siborong Borong',
+          format_version: 1,
+          exported_at: new Date().toISOString(),
+          history: data.history || [],
+          stok: data.stok || [],
+          sj: data.sj || [],
+          misroute: data.misroute || [],
+          routes: data.routes || getMasterRoutes(),
+          deleted: data.deleted || { history: [], stok: [], sj: [], misroute: [] }
+        };
+        const stamp = new Date().toISOString().slice(0, 10);
+        downloadTextFile('dc-siborong-backup-lengkap-' + stamp + '.json',
+          JSON.stringify(backup, null, 2), 'application/json;charset=utf-8');
+        setSyncStatus('Backup JSON dibuat — simpan file ini dengan aman', false);
+      } catch (err) {
+        alert('Gagal membuat backup JSON: ' + (err.message || err));
+      }
+    }
+
     function exportAllExcel() {
       const data = getData();
       if (typeof XLSX === 'undefined') {
@@ -3543,9 +3591,12 @@ async function importStackFile(e) {
         if (name.endsWith('.json')) {
           const text = await file.text();
           const j = JSON.parse(text);
-          incoming.history = j.history || [];
-          incoming.stok = j.stok || [];
-          incoming.sj = j.sj || [];
+          incoming.history = Array.isArray(j.history) ? j.history : [];
+          incoming.stok = Array.isArray(j.stok) ? j.stok : [];
+          incoming.sj = Array.isArray(j.sj) ? j.sj : [];
+          incoming.misroute = Array.isArray(j.misroute) ? j.misroute : [];
+          incoming.routes = Array.isArray(j.routes) ? j.routes : [];
+          incoming.deleted = j.deleted || null;
         } else {
           if (typeof XLSX === 'undefined') { alert('Library Excel belum siap'); return; }
           const buf = await file.arrayBuffer();
@@ -3583,11 +3634,23 @@ async function importStackFile(e) {
           }
         }
         const data = getData();
-        data.history = (data.history || []).concat(incoming.history || []);
-        data.sj = (data.sj || []).concat(incoming.sj || []);
-        data.stok = (data.stok || []).concat(incoming.stok || []);
+        // Gabungkan berdasarkan ID agar import backup yang sama tidak
+        // menggandakan catatan yang sudah ada di HP tujuan.
+        data.history = mergeById(data.history || [], incoming.history || [], []);
+        data.sj = mergeById(data.sj || [], incoming.sj || [], []);
+        data.stok = mergeById(data.stok || [], incoming.stok || [], []);
+        data.misroute = mergeById(data.misroute || [], incoming.misroute || [], []);
+        if (incoming.routes && incoming.routes.length) data.routes = incoming.routes;
+        if (incoming.deleted) {
+          ['history','stok','sj','misroute'].forEach(function(k) {
+            data.deleted[k] = mergeDeleted(data.deleted[k] || [], incoming.deleted[k] || []);
+          });
+        }
         saveData(data);
+        if (getToken()) pushCloudData();
         loadHistory();
+        if (typeof loadStok === 'function') loadStok();
+        if (typeof loadMisroute === 'function') loadMisroute();
         if (typeof loadSj === 'function') loadSj();
         if (typeof loadLaporan === 'function') loadLaporan();
         alert('Import selesai: +' + (incoming.history||[]).length + ' history, +' + (incoming.sj||[]).length + ' SJ');
