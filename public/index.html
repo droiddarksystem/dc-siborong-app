@@ -2673,6 +2673,30 @@
       if (typeof showScanToast === 'function') showScanToast(msg, ok ? 'ok' : 'dup');
     }
 
+    // Suara khusus saat resi salah/duplikat pada mode Stack Receive.
+    // Menggunakan suara pria yang tersedia di browser/perangkat (jika ada).
+    function speakStackWrongResi() {
+      try {
+        if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) return;
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance('Salah sortir... goblok!');
+        utterance.lang = 'id-ID';
+        utterance.rate = 0.68; // diperlambat agar terdengar panjang dan tegas
+        utterance.pitch = 0.72; // nada lebih rendah
+        utterance.volume = 1;
+        const voices = window.speechSynthesis.getVoices() || [];
+        const indonesian = voices.filter(function(v) {
+          return /^id(-|_)?/i.test(v.lang || '');
+        });
+        const maleLike = indonesian.find(function(v) {
+          return /male|pria|andika|dimas|ardi|budi/i.test(v.name || '');
+        });
+        if (maleLike) utterance.voice = maleLike;
+        else if (indonesian.length) utterance.voice = indonesian[0];
+        window.speechSynthesis.speak(utterance);
+      } catch (e) {}
+    }
+
     // Membuka izin audio setelah interaksi pengguna pertama.
     document.addEventListener('pointerdown', function() { unlockScanAudio(); }, { once: true, passive: true });
 
@@ -3055,6 +3079,7 @@ async function importStackFile(e) {
       if (Object.prototype.hasOwnProperty.call(stackReceiveMap, r)) {
         if (stackReceiveMap[r]) {
           notifyScanFeedback(false, 'Sudah diterima: ' + r);
+          speakStackWrongResi();
         } else {
           stackReceiveMap[r] = true;
           renderStackChips();
@@ -3071,6 +3096,7 @@ async function importStackFile(e) {
         if (stackExtra.indexOf(r) === -1) stackExtra.push(r);
         renderStackChips();
         notifyScanFeedback(false, 'Tidak ada di daftar: ' + r);
+        speakStackWrongResi();
       }
       lastScanned = r;
       const sr = document.getElementById('scanned-resi');
