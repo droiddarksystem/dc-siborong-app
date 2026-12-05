@@ -2673,16 +2673,17 @@
       if (typeof showScanToast === 'function') showScanToast(msg, ok ? 'ok' : 'dup');
     }
 
-    // Suara khusus saat resi salah/duplikat pada mode Stack Receive.
-    // Menggunakan suara pria yang tersedia di browser/perangkat (jika ada).
+    // Suara tegas saat resi salah/duplikat pada mode Stack Receive.
+    // Memprioritaskan suara Bahasa Indonesia yang terdengar maskulin bila tersedia.
+    // Aksen Batak tidak dapat dipaksakan oleh SpeechSynthesis; mengikuti voice perangkat.
     function speakStackWrongResi() {
       try {
         if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) return;
         window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance('Salah sortir... goblok!');
+        const utterance = new SpeechSynthesisUtterance('Sortir ulang... goblokkk!');
         utterance.lang = 'id-ID';
-        utterance.rate = 0.68; // diperlambat agar terdengar panjang dan tegas
-        utterance.pitch = 0.72; // nada lebih rendah
+        utterance.rate = 0.76; // tempo lambat-tegas
+        utterance.pitch = 0.60; // nada rendah
         utterance.volume = 1;
         const voices = window.speechSynthesis.getVoices() || [];
         const indonesian = voices.filter(function(v) {
