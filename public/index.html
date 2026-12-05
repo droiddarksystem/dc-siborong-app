@@ -2673,28 +2673,31 @@
       if (typeof showScanToast === 'function') showScanToast(msg, ok ? 'ok' : 'dup');
     }
 
-    // Suara tegas saat resi salah/duplikat pada mode Stack Receive.
-    // Memprioritaskan suara Bahasa Indonesia yang terdengar maskulin bila tersedia.
-    // Aksen Batak tidak dapat dipaksakan oleh SpeechSynthesis; mengikuti voice perangkat.
+    // Alarm danger khusus saat resi tidak terdaftar atau duplikat di Stak Receive.
+    // Sirene elektronik naik-turun dengan tiga pulsa, tanpa suara ucapan.
     function speakStackWrongResi() {
       try {
-        if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) return;
-        window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance('Sortir ulang... goblokkk!');
-        utterance.lang = 'id-ID';
-        utterance.rate = 0.76; // tempo lambat-tegas
-        utterance.pitch = 0.60; // nada rendah
-        utterance.volume = 1;
-        const voices = window.speechSynthesis.getVoices() || [];
-        const indonesian = voices.filter(function(v) {
-          return /^id(-|_)?/i.test(v.lang || '');
-        });
-        const maleLike = indonesian.find(function(v) {
-          return /male|pria|andika|dimas|ardi|budi/i.test(v.name || '');
-        });
-        if (maleLike) utterance.voice = maleLike;
-        else if (indonesian.length) utterance.voice = indonesian[0];
-        window.speechSynthesis.speak(utterance);
+        const ctx = scanAudioContext;
+        if (!ctx || ctx.state !== 'running') return;
+        const now = ctx.currentTime + 0.02;
+        for (let i = 0; i < 3; i++) {
+          const start = now + i * 0.62;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(520, start);
+          osc.frequency.linearRampToValueAtTime(1180, start + 0.28);
+          osc.frequency.linearRampToValueAtTime(520, start + 0.56);
+          gain.gain.setValueAtTime(0.0001, start);
+          gain.gain.linearRampToValueAtTime(0.22, start + 0.025);
+          gain.gain.setValueAtTime(0.22, start + 0.48);
+          gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.59);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(start);
+          osc.stop(start + 0.61);
+        }
+        try { if (navigator.vibrate) navigator.vibrate([260, 90, 260, 90, 420]); } catch (e) {}
       } catch (e) {}
     }
 
