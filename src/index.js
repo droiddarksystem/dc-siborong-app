@@ -100,13 +100,40 @@ function authSecret(env) {
   return env.AUTH_SECRET || 'dc-siborong-dev-secret-change-me';
 }
 
+/** Pastikan kolom session_id ada (satu sesi aktif per akun) */
+async function ensureSessionColumn(env) {
+  try {
+    await env.DB.prepare('ALTER TABLE users ADD COLUMN session_id TEXT').run();
+  } catch (e) {
+    // kolom sudah ada
+  }
+}
+
 async function getUserFromRequest(request, env) {
   const h = request.headers.get('Authorization') || '';
   const token = h.startsWith('Bearer ') ? h.slice(7) : '';
   if (!token || !env.DB) return null;
   const payload = await verifyToken(token, authSecret(env));
   if (!payload || !payload.sub) return null;
-  return await env.DB.prepare('SELECT id, email, name, created_at FROM users WHERE id = ?').bind(payload.sub).first();
+  await ensureSessionColumn(env);
+  let row;
+  try {
+    row = await env.DB.prepare('SELECT id, email, name, created_at, session_id FROM users WHERE id = ?').bind(payload.sub).first();
+  } catch (e) {
+    row = await env.DB.prepare('SELECT id, email, name, created_at FROM users WHERE id = ?').bind(payload.sub).first();
+  }
+  if (!row) return null;
+  // Single session: token harus punya sid yang sama dengan DB
+  if (row.session_id) {
+    if (!payload.sid || payload.sid !== row.session_id) {
+      return { _sessionInvalid: true };
+    }
+  }
+  return { id: row.id, email: row.email, name: row.name, created_at: row.created_at };
+}
+
+function unauthorizedSession() {
+  return json({ success: false, message: 'Akun sedang dipakai di perangkat lain. Silakan login ulang.', code: 'session_replaced' }, 401);
 }
 
 async function trackSPX(resi) {
@@ -163,6 +190,22 @@ async function handleTrack(request, env) {
   }
 }
 
+async function issueSessionToken(env, user) {
+  await ensureSessionColumn(env);
+  const session_id = uid();
+  try {
+    await env.DB.prepare('UPDATE users SET session_id = ? WHERE id = ?').bind(session_id, user.id).run();
+  } catch (e) {
+    return signToken({ sub: user.id, email: user.email, exp: Math.floor(Date.now() / 1000) + 2592000 }, authSecret(env));
+  }
+  return signToken({
+    sub: user.id,
+    email: user.email,
+    sid: session_id,
+    exp: Math.floor(Date.now() / 1000) + 2592000,
+  }, authSecret(env));
+}
+
 async function handleRegister(request, env) {
   if (!env.DB) return json({ success: false, message: 'Database belum dikonfigurasi (D1).' }, 500);
   let body;
@@ -174,13 +217,24 @@ async function handleRegister(request, env) {
   if (password.length < 6) return json({ success: false, message: 'Password minimal 6 karakter' }, 400);
   const existing = await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first();
   if (existing) return json({ success: false, message: 'Email sudah terdaftar' }, 409);
+  await ensureSessionColumn(env);
   const id = uid();
   const salt = randomSalt();
   const password_hash = await pbkdf2Hash(password, salt);
   const created_at = new Date().toISOString();
-  await env.DB.prepare('INSERT INTO users (id, email, password_hash, salt, name, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(id, email, password_hash, salt, name, created_at).run();
+  const session_id = uid();
+  try {
+    await env.DB.prepare('INSERT INTO users (id, email, password_hash, salt, name, created_at, session_id) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, email, password_hash, salt, name, created_at, session_id).run();
+  } catch (e) {
+    await env.DB.prepare('INSERT INTO users (id, email, password_hash, salt, name, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(id, email, password_hash, salt, name, created_at).run();
+  }
   await env.DB.prepare('INSERT INTO user_store (user_id, history, stok, sj, updated_at) VALUES (?, ?, ?, ?, ?)').bind(id, '[]', '[]', '[]', created_at).run();
-  const token = await signToken({ sub: id, email, exp: Math.floor(Date.now() / 1000) + 2592000 }, authSecret(env));
+  const token = await signToken({
+    sub: id,
+    email,
+    sid: session_id,
+    exp: Math.floor(Date.now() / 1000) + 2592000,
+  }, authSecret(env));
   return json({ success: true, token, user: { id, email, name, created_at } });
 }
 
@@ -195,19 +249,26 @@ async function handleLogin(request, env) {
   if (!user) return json({ success: false, message: 'Email atau password salah' }, 401);
   const hash = await pbkdf2Hash(password, user.salt);
   if (hash !== user.password_hash) return json({ success: false, message: 'Email atau password salah' }, 401);
-  const token = await signToken({ sub: user.id, email: user.email, exp: Math.floor(Date.now() / 1000) + 2592000 }, authSecret(env));
-  return json({ success: true, token, user: { id: user.id, email: user.email, name: user.name, created_at: user.created_at } });
+  const token = await issueSessionToken(env, user);
+  return json({
+    success: true,
+    token,
+    user: { id: user.id, email: user.email, name: user.name, created_at: user.created_at },
+    message: 'Login berhasil. Sesi di perangkat lain akan dinonaktifkan.',
+  });
 }
 
 async function handleMe(request, env) {
   const user = await getUserFromRequest(request, env);
   if (!user) return json({ success: false, message: 'Unauthorized' }, 401);
+  if (user._sessionInvalid) return unauthorizedSession();
   return json({ success: true, user });
 }
 
 async function handleSyncGet(request, env) {
   const user = await getUserFromRequest(request, env);
   if (!user) return json({ success: false, message: 'Unauthorized' }, 401);
+  if (user._sessionInvalid) return unauthorizedSession();
   const row = await env.DB.prepare('SELECT history, stok, sj, updated_at FROM user_store WHERE user_id = ?').bind(user.id).first();
   if (!row) return json({ success: true, data: { history: [], stok: [], sj: [] }, updated_at: null });
   let history = [], stok = [], sj = [];
@@ -220,6 +281,7 @@ async function handleSyncGet(request, env) {
 async function handleSyncPut(request, env) {
   const user = await getUserFromRequest(request, env);
   if (!user) return json({ success: false, message: 'Unauthorized' }, 401);
+  if (user._sessionInvalid) return unauthorizedSession();
   let body;
   try { body = await request.json(); } catch (e) { return json({ success: false, message: 'Body tidak valid' }, 400); }
   const history = Array.isArray(body.history) ? body.history : [];
@@ -231,34 +293,23 @@ async function handleSyncPut(request, env) {
   return json({ success: true, updated_at });
 }
 
-/** Google Cloud Text-to-Speech */
 async function handleTTS(request, env) {
   if (request.method !== 'POST') return json({ success: false, message: 'Method not allowed' }, 405);
   let body;
   try { body = await request.json(); } catch (e) { return json({ success: false, message: 'Body tidak valid' }, 400); }
   const text = String(body.text || '').trim().slice(0, 1000);
   if (!text) return json({ success: false, message: 'Teks kosong' }, 400);
-
   const apiKey = env.GOOGLE_TTS_API_KEY;
   if (!apiKey) {
     return json({ success: false, message: 'GOOGLE_TTS_API_KEY belum diset', fallback: true }, 503);
   }
-
   const voiceName = body.voice || 'id-ID-Standard-A';
   const lang = body.lang || 'id-ID';
-
   try {
     const payload = {
       input: { text },
-      voice: {
-        languageCode: lang,
-        name: voiceName,
-      },
-      audioConfig: {
-        audioEncoding: 'MP3',
-        speakingRate: 1.0,
-        pitch: 0,
-      },
+      voice: { languageCode: lang, name: voiceName },
+      audioConfig: { audioEncoding: 'MP3', speakingRate: 1.0, pitch: 0 },
     };
     const url = 'https://texttospeech.googleapis.com/v1/text:synthesize?key=' + encodeURIComponent(apiKey);
     const res = await fetch(url, {
