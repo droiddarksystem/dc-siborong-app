@@ -20,17 +20,16 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # Accept licenses using the runner's preinstalled SDK manager first.
       - name: Accept Android SDK licenses
         shell: bash
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
-
-      - uses: android-actions/setup-android@v3
+          set -o pipefail
+          yes | sdkmanager --licenses
 
       - name: Install Android SDK packages
+        shell: bash
         run: |
-          yes | sdkmanager --licenses || true
+          set -euo pipefail
           sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - uses: gradle/actions/setup-gradle@v4
