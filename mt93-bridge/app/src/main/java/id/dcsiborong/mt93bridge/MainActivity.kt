@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.Button
@@ -15,9 +16,11 @@ import android.widget.TextView
 class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var scans: TextView
+    private val scannerReceiver = ScanReceiver()
     private val updateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) { renderScans() }
     }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply {
@@ -25,7 +28,7 @@ class MainActivity : Activity() {
             setPadding(24, 28, 24, 24)
         }
         status = TextView(this).apply {
-            text = "Menunggu hasil scan dari Newland MT93…"
+            text = "Bridge aktif. Menunggu broadcast scanner MT93…"
             textSize = 18f
             gravity = Gravity.CENTER
         }
@@ -48,19 +51,30 @@ class MainActivity : Activity() {
         setContentView(root)
         renderScans()
     }
+
     override fun onStart() {
         super.onStart()
         registerReceiver(updateReceiver, IntentFilter(ScanReceiver.ACTION_SCAN_UPDATED))
+        val scannerFilter = IntentFilter(ScanReceiver.ACTION_SCANNER_RESULT)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(scannerReceiver, scannerFilter, Context.RECEIVER_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(scannerReceiver, scannerFilter)
+        }
     }
+
     override fun onStop() {
+        unregisterReceiver(scannerReceiver)
         unregisterReceiver(updateReceiver)
         super.onStop()
     }
+
     private fun renderScans() {
         val raw = getSharedPreferences(ScanReceiver.PREFS, MODE_PRIVATE).getString(ScanReceiver.KEY_LOG, "") ?: ""
         val lines = raw.lines().filter { it.isNotBlank() }
         status.text = if (lines.isEmpty()) {
-            "Belum ada barcode diterima. Buka FMS lalu scan satu resi untuk tes."
+            "Belum ada barcode diterima. Bridge siap menerima broadcast saat terbuka."
         } else {
             "Berhasil menerima " + lines.size + " hasil scan (maksimal 100 ditampilkan)."
         }
