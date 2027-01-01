@@ -1,0 +1,15 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+android {
+    namespace 'id.dcsiborong.mt93bridge'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'id.dcsiborong.mt93bridge'
+        minSdk 23
+        targetSdk 32
+        versionCode 1
+        versionName '0.1.0'
+    }
+}
